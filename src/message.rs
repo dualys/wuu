@@ -172,8 +172,7 @@ pub fn ko_custom(description: &str, status: &str) {
         let _ = write_ko_custom(term, description, status, width, ColorMode::Ansi);
     }
 }
-
-fn write_status<W: Write>(
+pub fn write_status<W: Write>(
     output: &mut W,
     marker: char,
     description: &str,
@@ -218,7 +217,7 @@ pub fn print_formatted_status(level: MessageLevel, args: Arguments<'_>) {
     }
 }
 
-fn write_formatted_status<W: Write>(
+pub fn write_formatted_status<W: Write>(
     output: &mut W,
     level: MessageLevel,
     args: Arguments<'_>,
@@ -253,7 +252,7 @@ impl Write for CharacterCounter {
     }
 }
 
-fn write_formatted_message<W: Write>(
+pub fn write_formatted_message<W: Write>(
     output: &mut W,
     level: MessageLevel,
     args: Arguments<'_>,
