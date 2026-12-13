@@ -168,6 +168,26 @@ print_styled_message(MessageLevel::Success, "Commit created", ColorMode::Ansi);
 print_styled_message(MessageLevel::Warning, "No remote configured", ColorMode::Plain);
 ```
 
+### Themes
+
+Themes opt in to colors and table/tree border styles without changing existing
+APIs. Apply the same theme explicitly to messages, logs, spinners, tables and
+trees:
+
+```rust
+use wuu::{Color, ColorMode, MessageLevel, Table, TableStyle, Theme, TreeStyle, write_themed_message};
+
+let theme = Theme {
+    info: Color::Blue,
+    table: TableStyle::Rounded,
+    tree: TreeStyle::Unicode,
+    ..Theme::default()
+};
+let mut output = String::new();
+write_themed_message(&mut output, MessageLevel::Info, "Ready", &theme, ColorMode::Ansi).unwrap();
+Table::new(&["NAME"], &[]).with_theme(&theme).write_to(&mut output).unwrap();
+```
+
 ## OpenRC-style status lines
 
 Use `ok()` and `ko()` to print successful and failed task lines. The marker and
@@ -295,6 +315,24 @@ Diff::new(patch).print(ColorMode::Ansi);
 Call `write_to(&mut output, ColorMode::Plain)` for plain output or to render to
 a custom `core::fmt::Write` destination.
 
+## Trees
+
+Build a tree from borrowed nodes; no allocation is needed:
+
+```rust
+use wuu::{Tree, TreeNode, TreeStyle};
+
+let files = [TreeNode::new("lib.rs"), TreeNode::new("main.rs")];
+let children = [TreeNode::with_children("src", &files), TreeNode::new("Cargo.toml")];
+let roots = [TreeNode::with_children("project", &children)];
+let mut output = String::new();
+Tree::new(&roots).with_style(TreeStyle::Unicode).write_to(&mut output).unwrap();
+assert_eq!(output, "project\n├── src\n│   ├── lib.rs\n│   └── main.rs\n└── Cargo.toml\n");
+```
+
+`Tree::print()` writes to the configured terminal. ASCII connectors are the
+default; `with_theme()` selects a theme's connector style.
+
 ## Progress bars
 
 Use `set_position()` when a task reports completed units, or `inc()` when each
@@ -323,6 +361,45 @@ Fetching [============] 100%
 `write_to()` and `write_finish()` render to a custom formatter.
 `set_position()` clamps to the total; a total of zero is considered complete.
 Progress updates use an ANSI clear-line sequence to remove the previous display.
+
+### Spinners
+
+Spinners are event-driven: the application decides when to call `tick()` and
+`print()`, so Wuu does not create threads or require a clock.
+
+```rust
+use wuu::Spinner;
+
+let mut spinner = Spinner::new("Connecting");
+spinner.print();
+spinner.tick();
+spinner.print();
+spinner.finish("Connected");
+```
+
+`with_frames()` accepts custom borrowed frames and rejects an empty slice.
+`write_to()` and `write_finish()` target any formatter and emit an ANSI
+clear-line sequence; use `with_theme()` for colored markers.
+
+## Logs
+
+`Logger` filters by minimum `LogLevel` and writes formatted arguments to any
+`core::fmt::Write` destination, such as a serial writer. `print()` targets the
+configured framebuffer terminal instead:
+
+```rust
+use wuu::{LogLevel, Logger};
+
+let mut logger = Logger::new(LogLevel::Info);
+let mut serial = String::new();
+logger.write(&mut serial, LogLevel::Debug, format_args!("hidden")).unwrap();
+logger.write(&mut serial, LogLevel::Info, format_args!("loaded {} objects", 4)).unwrap();
+assert_eq!(serial, "[INFO] loaded 4 objects\n");
+logger.set_minimum(None); // disable logging
+```
+
+Logging is plain text by default. `with_theme(theme, ColorMode::Ansi)` enables
+the theme's label colors. The caller supplies any timestamps or synchronization.
 
 ## Interactive prompts
 
@@ -499,6 +576,15 @@ The renderer arranges panels in one or two columns. `Status::Focused` and
 `Status::Alert` mark panels; `DropDownTerm::open_with(prompt, output, input)`
 opens a panel's terminal drawer. Dashboard output requires `TERMINAL` to be
 configured.
+
+For an automatically sized redraw, use
+`ui.render_dashboard_auto("WUU VCS", &panels)`. It reads the configured
+terminal's current columns and rows on each call and clears the old display.
+The host remains responsible for processing resize events, updating or
+replacing its terminal backend, and requesting the next redraw; Wuu does not
+run a background event loop. Missing terminals, unsupported contexts and
+screens too small for the dashboard or its panels return `DashboardError`. Tables already
+offer `print_auto()` to use the current terminal width on each call.
 
 For direct character-cell drawing, use the [`Draw`](src/drawing.rs) trait with
 the server backend:

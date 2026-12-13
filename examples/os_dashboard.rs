@@ -36,7 +36,8 @@ fn main() {
     ];
 
     let ui = Wuu::new(Context::Server { cols: 80, rows: 24 });
-    ui.render_dashboard("WUU OS", &panels);
+    ui.render_dashboard_auto("WUU OS", &panels)
+        .expect("terminal is available and large enough");
 
     let _terminal = TERMINAL.lock().take();
     let changed_pixels = framebuffer.iter().filter(|pixel| **pixel != 0).count();

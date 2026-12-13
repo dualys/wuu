@@ -131,6 +131,7 @@ mod tests {
 
     #[test]
     fn cursor_movement_and_hidden_guard_restore_state() {
+        let _guard = crate::framebuffer::TERMINAL_TEST_LOCK.lock();
         show_cursor();
         set_cursor_pos(3, 5);
         save_cursor_pos();

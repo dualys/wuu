@@ -53,6 +53,9 @@ impl DrawTarget for ScreenData {
 /// Set this to `Some(terminal)` before using [`print!`] or [`println!`].
 pub static TERMINAL: Mutex<Option<Terminal<ScreenData>>> = Mutex::new(None);
 
+#[cfg(test)]
+pub(crate) static TERMINAL_TEST_LOCK: Mutex<()> = Mutex::new(());
+
 /// Adapts line feeds to the configured terminal's carriage-return behavior.
 #[doc(hidden)]
 pub struct TerminalWriter<'a, W: Write> {

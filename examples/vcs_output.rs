@@ -1,14 +1,33 @@
 use core::fmt::Write as _;
 
 use wuu::{
-    ColorMode, Diff, MessageLevel, ProgressBar, Table, write_ko_custom, write_message, write_ok,
-    write_ok_custom, write_styled_message,
+    Color, ColorMode, Diff, LogLevel, Logger, MessageLevel, ProgressBar, Spinner, Table,
+    TableStyle, Theme, Tree, TreeNode, TreeStyle, write_ko_custom, write_message, write_ok,
+    write_ok_custom, write_styled_message, write_themed_message,
 };
 
 fn main() {
     let mut output = String::new();
+    let theme = Theme {
+        info: Color::Blue,
+        table: TableStyle::Rounded,
+        tree: TreeStyle::Unicode,
+        ..Theme::default()
+    };
+    Logger::new(LogLevel::Info)
+        .with_theme(theme, ColorMode::Plain)
+        .write(&mut output, LogLevel::Info, format_args!("Starting scan"))
+        .unwrap();
 
     write_message(&mut output, MessageLevel::Info, "Scanning working tree").unwrap();
+    write_themed_message(
+        &mut output,
+        MessageLevel::Info,
+        "Loading",
+        &theme,
+        ColorMode::Plain,
+    )
+    .unwrap();
     write_styled_message(
         &mut output,
         MessageLevel::Success,
@@ -39,7 +58,15 @@ fn main() {
     let modified = ["M", "modified", "src/lib.rs"];
     let rows: [&[&str]; 2] = [&staged, &modified];
     Table::new(&headers, &rows)
+        .with_theme(&theme)
         .write_to_width(&mut output, 48)
+        .unwrap();
+
+    let files = [TreeNode::new("lib.rs"), TreeNode::new("commit.rs")];
+    let roots = [TreeNode::with_children("src", &files)];
+    Tree::new(&roots)
+        .with_theme(&theme)
+        .write_to(&mut output)
         .unwrap();
 
     let patch = "\
@@ -59,6 +86,10 @@ fn main() {
         progress.inc();
     }
     progress.write_finish(&mut output).unwrap();
+    let mut spinner = Spinner::new("Connecting");
+    spinner.tick();
+    spinner.write_to(&mut output).unwrap();
+    spinner.write_finish(&mut output, "Connected").unwrap();
 
     let formatted = wuu::format_stack!("branch={} status={}", "main", "clean");
     writeln!(output, "{}", formatted.as_str()).unwrap();

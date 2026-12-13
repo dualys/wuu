@@ -120,6 +120,12 @@ impl<'a> Table<'a> {
         self
     }
 
+    /// Applies a theme's table border style.
+    #[must_use]
+    pub const fn with_theme(self, theme: &crate::style::Theme) -> Self {
+        self.with_style(theme.table)
+    }
+
     /// Writes an ASCII bordered table to any [`fmt::Write`] destination.
     ///
     /// Column widths are measured in terminal display columns. Control

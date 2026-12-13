@@ -16,7 +16,7 @@ pub enum MessageLevel {
 }
 
 impl MessageLevel {
-    const fn label(self) -> &'static str {
+    pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Info => "INFO",
             Self::Success => "SUCCESS",
@@ -81,6 +81,25 @@ pub fn write_styled_message<W: Write>(
 ) -> fmt::Result {
     output.write_char('[')?;
     write_colored(output, level.label(), level.color(), mode)?;
+    writeln!(output, "] {message}")
+}
+
+/// Writes a labeled message using colors from an explicitly selected theme.
+pub fn write_themed_message<W: Write>(
+    output: &mut W,
+    level: MessageLevel,
+    message: &str,
+    theme: &crate::style::Theme,
+    mode: ColorMode,
+) -> fmt::Result {
+    let color = match level {
+        MessageLevel::Info => theme.info,
+        MessageLevel::Success => theme.success,
+        MessageLevel::Warning => theme.warning,
+        MessageLevel::Error => theme.error,
+    };
+    output.write_char('[')?;
+    write_colored(output, level.label(), color, mode)?;
     writeln!(output, "] {message}")
 }
 
@@ -630,6 +649,7 @@ mod tests {
         use core::fmt::Write;
         use os_terminal::{Terminal, font::BitmapFont};
 
+        let _guard = crate::framebuffer::TERMINAL_TEST_LOCK.lock();
         let width_px = 320;
         let height_px = 400;
         let mut actual = vec![0u32; width_px * height_px];
