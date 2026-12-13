@@ -26,7 +26,7 @@ cargo run --example prompts --features linux-keyboard
 ```
 
 The OS dashboard example creates a temporary in-memory framebuffer, renders a
-dashboard into it, and reports how many bytes changed:
+dashboard into it, and reports how many pixels changed:
 
 ```sh
 cargo run --example os_dashboard
@@ -43,7 +43,7 @@ Add `wuu` to your dependencies:
 
 ```toml
 [dependencies]
-wuu = "0.2.0"
+wuu = "0.3.0"
 ```
 
 ```bash
@@ -624,12 +624,20 @@ cursor::restore_cursor_pos();
 restores its position and prior visibility afterward.
 
 For OS integration, `ScreenData` implements `os_terminal::DrawTarget` over a
-32-bit framebuffer. The OS must provide a valid writable framebuffer pointer,
-dimensions, and row pitch; the memory must remain valid while a terminal uses
-it. Store the initialized `os_terminal::Terminal<ScreenData>` in
+32-bit framebuffer. Use `ScreenData::from_pixels` for an exclusively borrowed
+static `u32` slice. For an OS framebuffer, `ScreenData::from_raw_parts` checks
+the pointer alignment, dimensions, byte length, and row pitch; its unsafe
+contract requires valid, exclusively accessible memory until the framebuffer
+and terminal are dropped. Out-of-bounds pixel writes panic rather than
+accessing memory outside the buffer. Store the initialized
+`os_terminal::Terminal<ScreenData>` in
 `TERMINAL.lock()` before using print helpers. `TERMINAL` is a spin mutex around
 an optional terminal, so initialize it during single-threaded startup when
 possible.
+
+The minimum supported Rust version is 1.96. The library is checked for the
+`x86_64-unknown-none` bare-metal target, but the host OS remains responsible
+for validating framebuffer, input and resize behavior on its own hardware.
 
 ## `no_std` notes
 

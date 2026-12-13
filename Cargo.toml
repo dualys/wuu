@@ -1,8 +1,8 @@
 [package]
 name = "wuu"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.96"
 description = "Allocation-free terminal UI helpers for no_std operating systems and VCS tools"
 repository = "https://github.com/dualys/wuu"
 license = "AGPL-3.0-or-later"

@@ -64,8 +64,8 @@ pub use drawing::{
     BOTTOM_LEFT_CORNER, BOTTOM_RIGHT_CORNER, DisplayMode, Draw, HORIZONTAL_LINE, LEFT_SPLITTER,
     POINT_CHAR, RIGHT_SPLITTER, TOP_LEFT_CORNER, TOP_RIGHT_CORNER, VERTICAL_LINE,
 };
-pub use framebuffer::ScreenData;
 pub use framebuffer::TERMINAL;
+pub use framebuffer::{FramebufferError, ScreenData};
 pub use keyboard::{ASCII_KEY_TABLE, AsciiKeyDecoder};
 pub use log::{LogLevel, Logger};
 pub use message::{
@@ -191,11 +191,19 @@ mod tests {
         for (width, height) in [(240usize, 160usize), (320, 240)] {
             let mut actual = vec![0u32; width * height];
             let mut expected = vec![0u32; width * height];
-            let screen = |pixels: &mut [u32]| ScreenData {
-                ptr: pixels.as_mut_ptr().cast(),
-                width: width as u64,
-                height: height as u64,
-                pitch: (width * 4) as u64,
+            let screen = |pixels: &mut [u32]| {
+                // SAFETY: Each buffer is exclusively held until its terminal
+                // is removed and dropped, before the buffer is read again.
+                unsafe {
+                    ScreenData::from_raw_parts(
+                        pixels.as_mut_ptr().cast(),
+                        pixels.len() * 4,
+                        width,
+                        height,
+                        width * 4,
+                    )
+                }
+                .unwrap()
             };
             let terminal = Terminal::new(screen(&mut actual), Box::new(BitmapFont));
             let size = (terminal.columns(), terminal.rows());
@@ -232,12 +240,12 @@ mod tests {
             assert_eq!(actual, expected);
         }
         let mut small = vec![0u32; 32 * 32];
-        let screen = ScreenData {
-            ptr: small.as_mut_ptr().cast(),
-            width: 32,
-            height: 32,
-            pitch: 32 * 4,
-        };
+        // SAFETY: The buffer remains alive and exclusively owned until the
+        // terminal is removed and dropped below.
+        let screen = unsafe {
+            ScreenData::from_raw_parts(small.as_mut_ptr().cast(), small.len() * 4, 32, 32, 32 * 4)
+        }
+        .unwrap();
         *TERMINAL.lock() = Some(Terminal::new(screen, Box::new(BitmapFont)));
         assert_eq!(
             ui.render_dashboard_auto("Dashboard", &[]),

@@ -4,13 +4,19 @@ use wuu::{Context, DropDownTerm, Panel, ScreenData, Status, TERMINAL, Wuu};
 fn main() {
     let width_px = 800;
     let height_px = 480;
-    let mut framebuffer = vec![0; width_px * height_px * 4];
-    let screen = ScreenData {
-        ptr: framebuffer.as_mut_ptr(),
-        width: width_px as u64,
-        height: height_px as u64,
-        pitch: (width_px * 4) as u64,
-    };
+    let mut framebuffer = vec![0u32; width_px * height_px];
+    // SAFETY: The buffer is aligned and remains exclusively owned and alive
+    // until the terminal is removed and dropped below.
+    let screen = unsafe {
+        ScreenData::from_raw_parts(
+            framebuffer.as_mut_ptr().cast(),
+            framebuffer.len() * 4,
+            width_px,
+            height_px,
+            width_px * 4,
+        )
+    }
+    .expect("valid framebuffer layout");
     let terminal = Terminal::new(screen, Box::new(BitmapFont));
     *TERMINAL.lock() = Some(terminal);
 
@@ -39,7 +45,7 @@ fn main() {
     ui.render_dashboard_auto("WUU OS", &panels)
         .expect("terminal is available and large enough");
 
-    let _terminal = TERMINAL.lock().take();
+    drop(TERMINAL.lock().take());
     let changed_pixels = framebuffer.iter().filter(|pixel| **pixel != 0).count();
-    println!("Dashboard rendered to framebuffer ({changed_pixels} non-zero bytes).");
+    println!("Dashboard rendered to framebuffer ({changed_pixels} non-zero pixels).");
 }

@@ -687,11 +687,19 @@ mod tests {
         let height_px = 400;
         let mut actual = vec![0u32; width_px * height_px];
         let mut expected = vec![0u32; width_px * height_px];
-        let screen = |pixels: &mut [u32]| crate::ScreenData {
-            ptr: pixels.as_mut_ptr().cast(),
-            width: width_px as u64,
-            height: height_px as u64,
-            pitch: (width_px * 4) as u64,
+        let screen = |pixels: &mut [u32]| {
+            // SAFETY: Each backing buffer stays alive and exclusively owned
+            // until its corresponding terminal is dropped below.
+            unsafe {
+                crate::ScreenData::from_raw_parts(
+                    pixels.as_mut_ptr().cast(),
+                    pixels.len() * 4,
+                    width_px,
+                    height_px,
+                    width_px * 4,
+                )
+            }
+            .unwrap()
         };
         let terminal = Terminal::new(screen(&mut actual), Box::new(BitmapFont));
         let columns = terminal.columns();
@@ -712,7 +720,7 @@ mod tests {
         super::ok_custom("Service", "ready");
         super::ko_custom("Config", "invalid");
         super::print_formatted_status(MessageLevel::Info, format_args!("Next"));
-        let _terminal = crate::TERMINAL.lock().take();
+        let terminal = crate::TERMINAL.lock().take();
 
         let mut reference = Terminal::new(screen(&mut expected), Box::new(BitmapFont));
         reference
@@ -736,6 +744,8 @@ mod tests {
             )
             .unwrap();
         }
+        drop(terminal);
+        drop(reference);
         assert_eq!(actual, expected);
     }
 }
