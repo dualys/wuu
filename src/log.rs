@@ -43,6 +43,20 @@ impl LogLevel {
 ///
 /// Pass a serial writer to [`write`](Self::write), or use [`print`](Self::print)
 /// for the configured framebuffer terminal. The caller owns the destination.
+/// Filtering is inclusive: a minimum of [`LogLevel::Info`] includes warnings
+/// and errors. The caller is responsible for timestamps and synchronization.
+///
+/// ```
+/// use wuu::{LogLevel, Logger};
+///
+/// let mut logger = Logger::new(LogLevel::Info);
+/// let mut output = String::new();
+/// logger.write(&mut output, LogLevel::Debug, format_args!("hidden")).unwrap();
+/// logger.write(&mut output, LogLevel::Warning, format_args!("Retry {}", 2)).unwrap();
+/// logger.set_minimum(None);
+/// logger.write(&mut output, LogLevel::Error, format_args!("disabled")).unwrap();
+/// assert_eq!(output, "[WARNING] Retry 2\n");
+/// ```
 pub struct Logger {
     minimum: Option<LogLevel>,
     theme: Theme,
@@ -99,6 +113,9 @@ impl Logger {
     }
 
     /// Prints a formatted log line to the configured terminal when enabled.
+    ///
+    /// Does nothing if the level is disabled or no terminal is configured.
+    /// Formatting errors are ignored; use [`write`](Self::write) to receive them.
     pub fn print(&self, level: LogLevel, args: Arguments<'_>) {
         if self.enabled(level)
             && let Some(term) = crate::TERMINAL.lock().as_mut()

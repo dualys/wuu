@@ -6,7 +6,21 @@ const DEFAULT_FRAMES: &[&str] = &["|", "/", "-", "\\"];
 
 /// An event-driven, allocation-free spinner.
 ///
-/// The application controls the animation by calling [`tick`](Self::tick).
+/// The application controls the timing and calls [`tick`](Self::tick) to
+/// advance. Rendering does not advance the frame. The writer emits an ANSI
+/// clear-line sequence even when marker colors are disabled.
+///
+/// ```
+/// use wuu::Spinner;
+///
+/// let mut spinner = Spinner::new("Loading");
+/// let mut output = String::new();
+/// spinner.write_to(&mut output).unwrap();
+/// spinner.tick();
+/// spinner.write_to(&mut output).unwrap();
+/// spinner.write_finish(&mut output, "Done").unwrap();
+/// assert_eq!(output, "\r\x1b[2K| Loading\r\x1b[2K/ Loading\r\x1b[2KDone\n");
+/// ```
 pub struct Spinner<'a> {
     message: &'a str,
     frames: &'a [&'a str],
@@ -32,7 +46,11 @@ impl<'a> Spinner<'a> {
         }
     }
 
-    /// Replaces the animation frames; an empty slice is rejected.
+    /// Replaces the borrowed animation frames and resets to the first frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EmptySpinnerFrames`] if `frames` is empty.
     pub fn with_frames(mut self, frames: &'a [&'a str]) -> Result<Self, EmptySpinnerFrames> {
         if frames.is_empty() {
             return Err(EmptySpinnerFrames);

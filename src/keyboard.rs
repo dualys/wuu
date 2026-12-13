@@ -185,6 +185,9 @@ const fn decode_ss3(final_byte: u8) -> Option<PromptKey> {
     }
 }
 
+/// Raw-mode terminal keyboard input on Linux.
+///
+/// Available only on Linux with the `linux-keyboard` feature.
 #[cfg(all(feature = "linux-keyboard", target_os = "linux"))]
 pub mod linux {
     use std::io;

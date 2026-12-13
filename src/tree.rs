@@ -39,6 +39,19 @@ pub enum TreeStyle {
 }
 
 /// An allocation-free view over one or more root nodes.
+///
+/// Nodes and their children are borrowed; the tree renders each root in
+/// order. Traversal is recursive and uses stack space proportional to depth.
+///
+/// ```
+/// use wuu::{Tree, TreeNode, TreeStyle};
+///
+/// let files = [TreeNode::new("lib.rs"), TreeNode::new("main.rs")];
+/// let roots = [TreeNode::with_children("src", &files)];
+/// let mut output = String::new();
+/// Tree::new(&roots).with_style(TreeStyle::Unicode).write_to(&mut output).unwrap();
+/// assert_eq!(output, "src\n├── lib.rs\n└── main.rs\n");
+/// ```
 pub struct Tree<'a> {
     roots: &'a [TreeNode<'a>],
     style: TreeStyle,

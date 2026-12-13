@@ -222,6 +222,17 @@ pub fn ko_custom(description: &str, status: &str) {
         );
     }
 }
+
+/// Writes an OpenRC-style status line to a formatter.
+///
+/// `marker` is rendered as `*` when it is `'*'`, or `!` otherwise. `width`
+/// limits the line in terminal columns, excluding the newline. Descriptions
+/// and status labels are truncated with `~` when needed. If the full label
+/// and frame cannot fit, only the possibly truncated label is written.
+/// Control characters in the text are replaced with spaces.
+///
+/// `color` applies to the marker and status label only when `mode` is ANSI.
+/// Formatting errors from `output` are returned to the caller.
 pub fn write_status<W: Write>(
     output: &mut W,
     marker: char,
@@ -274,6 +285,24 @@ pub fn print_formatted_status(level: MessageLevel, args: Arguments<'_>) {
     }
 }
 
+/// Writes a formatted OpenRC-style status line for `level`.
+///
+/// The `width`, truncation and control-character rules are the same as
+/// [`write_status`]. Formatting may be performed twice: once to measure the
+/// description and once to write it. Errors from formatting or `output` are
+/// returned to the caller.
+///
+/// ```
+/// use wuu::{ColorMode, MessageLevel};
+/// use wuu::message::write_formatted_status;
+///
+/// let mut output = String::new();
+/// write_formatted_status(
+///     &mut output, MessageLevel::Success, format_args!("Built {}", 3),
+///     24, ColorMode::Plain,
+/// ).unwrap();
+/// assert_eq!(output, "* Built 3    [ SUCCESS ]\n");
+/// ```
 pub fn write_formatted_status<W: Write>(
     output: &mut W,
     level: MessageLevel,
@@ -399,6 +428,10 @@ fn leading_emoji_selector_width(text: &str) -> usize {
     usize::from(text.starts_with('\u{fe0f}'))
 }
 
+/// Writes a formatted `[LEVEL]` message and newline using ANSI label colors.
+///
+/// Unlike [`write_formatted_status`], this does not align or truncate the
+/// message. Formatting and destination errors are returned to the caller.
 pub fn write_formatted_message<W: Write>(
     output: &mut W,
     level: MessageLevel,

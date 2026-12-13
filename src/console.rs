@@ -320,7 +320,10 @@ impl<'a> Command<'a> {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ParseError<'a> {
     /// The command definition exceeds [`MAX_CONSOLE_ARGS`].
-    TooManyDefinitions { maximum: usize },
+    TooManyDefinitions {
+        /// Maximum number of definitions supported by a command.
+        maximum: usize,
+    },
     /// An argument definition has invalid or conflicting names.
     InvalidDefinition(&'a str),
     /// The token does not match any declared option.

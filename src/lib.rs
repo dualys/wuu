@@ -1,23 +1,61 @@
+//! Allocation-free terminal UI helpers for `no_std` applications.
+//!
+//! Wuu provides status messages, tables, trees, progress indicators, logs,
+//! event-driven prompts and a framebuffer dashboard. Formatting APIs accept
+//! any [`core::fmt::Write`] destination, so they can be used without a
+//! configured terminal:
+//!
+//! ```
+//! use wuu::{MessageLevel, write_message};
+//!
+//! let mut output = String::new();
+//! write_message(&mut output, MessageLevel::Info, "Ready").unwrap();
+//! assert_eq!(output, "[INFO] Ready\n");
+//! ```
+//!
+//! Printing helpers instead write to [`TERMINAL`]; the host must initialize
+//! it with an `os-terminal` instance. Without one, they produce no output.
+//! The host also owns input, timing, terminal resize events and framebuffer
+//! memory. The optional `linux-keyboard` feature provides a Linux raw-mode
+//! input adapter and uses `std`.
+
 #![cfg_attr(not(any(test, feature = "linux-keyboard")), no_std)]
 
+/// Character-cell drawing traits and border glyphs.
 pub mod drawing;
+/// Framebuffer integration, the shared terminal and output macros.
 pub mod framebuffer;
+/// Dashboard contexts, panels and their state.
 pub mod model;
+/// Determinate progress bars.
 pub mod progress;
+/// Event-driven activity spinners.
 pub mod spinner;
+/// Fixed-capacity UTF-8 formatting buffers.
 pub mod stack_string;
+/// Colors, color modes and reusable themes.
 pub mod style;
 
+/// Declarative command-line argument parsing.
 pub mod console;
+/// Cursor positioning, visibility and screen clearing.
 pub mod cursor;
+/// Unified-diff rendering and highlighting.
 pub mod diff;
+/// Keyboard decoding and the optional Linux input adapter.
 pub mod keyboard;
+/// Severity-filtered logging.
 pub mod log;
+/// Labeled messages, status lines and formatting macros.
 pub mod message;
+/// Event-driven interactive prompts.
 pub mod prompt;
+/// Character-cell server dashboard renderer.
 pub mod serve;
+/// Borrowed tables and border styles.
 pub mod table;
 mod text;
+/// Borrowed tree nodes and tree rendering.
 pub mod tree;
 
 pub use console::{Arg, Command, Console, MAX_CONSOLE_ARGS, ParseError};
@@ -95,6 +133,13 @@ impl Wuu {
     ///
     /// Call this again after the host changes or replaces the terminal; Wuu
     /// does not own an event loop or resize the terminal backend itself.
+    /// The terminal must be at least 10 columns by 6 rows and tall enough
+    /// to fit every requested panel. On failure, the screen is not cleared.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DashboardError`] if the context is not a server context, no
+    /// terminal is configured, or the terminal is too small.
     pub fn render_dashboard_auto(
         &self,
         system_title: &str,

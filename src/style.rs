@@ -48,6 +48,16 @@ impl Color {
 /// Visual settings shared by themed messages, logs, spinners, tables and trees.
 ///
 /// Themes are applied explicitly; existing unthemed APIs keep their defaults.
+///
+/// ```
+/// use wuu::{Color, ColorMode, MessageLevel, Theme, write_themed_message};
+///
+/// let theme = Theme { info: Color::Blue, ..Theme::default() };
+/// let mut output = String::new();
+/// write_themed_message(&mut output, MessageLevel::Info, "Ready", &theme, ColorMode::Ansi)
+///     .unwrap();
+/// assert_eq!(output, "[\x1b[34mINFO\x1b[0m] Ready\n");
+/// ```
 #[derive(Copy, Clone)]
 pub struct Theme {
     /// Informational messages and logs.

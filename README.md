@@ -8,6 +8,9 @@ bars, interactive prompts, cursor controls, and a server dashboard renderer.
 Its UI data structures and formatting helpers avoid heap allocation; the
 terminal backend and your OS may have their own allocation requirements.
 
+Generate the Rust API documentation locally with
+`cargo doc --all-features --no-deps --open`.
+
 The core library does not own your input loop. Prompts are event-driven: the
 host application passes key events to `wuu`. The optional `linux-keyboard`
 feature supplies a Linux raw-terminal reader; an OS can instead use the
