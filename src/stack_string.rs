@@ -7,6 +7,7 @@ use core::fmt::{self, Write};
 pub struct StackString<const N: usize> {
     buf: [u8; N],
     len: usize,
+    truncated: bool,
 }
 
 impl<const N: usize> StackString<N> {
@@ -16,15 +17,14 @@ impl<const N: usize> StackString<N> {
         Self {
             buf: [0; N],
             len: 0,
+            truncated: false,
         }
     }
 
     /// Returns the buffered bytes as a string.
-    ///
-    /// Returns an empty string if truncation leaves the buffer with invalid UTF-8.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
+        core::str::from_utf8(&self.buf[..self.len]).expect("StackString contains valid UTF-8")
     }
 }
 
@@ -36,11 +36,17 @@ impl<const N: usize> Default for StackString<N> {
 
 impl<const N: usize> Write for StackString<N> {
     fn write_str(&mut self, s: &str) -> fmt::Result {
-        let bytes = s.as_bytes();
+        if self.truncated {
+            return Ok(());
+        }
         let remaining = N.saturating_sub(self.len);
-        let to_copy = bytes.len().min(remaining);
-        self.buf[self.len..self.len + to_copy].copy_from_slice(&bytes[..to_copy]);
+        let mut to_copy = s.len().min(remaining);
+        while !s.is_char_boundary(to_copy) {
+            to_copy -= 1;
+        }
+        self.buf[self.len..self.len + to_copy].copy_from_slice(&s.as_bytes()[..to_copy]);
         self.len += to_copy;
+        self.truncated = to_copy < s.len();
         Ok(())
     }
 }
@@ -72,11 +78,16 @@ mod tests {
     }
 
     #[test]
-    fn reports_empty_when_truncation_splits_utf8() {
-        let mut value = StackString::<1>::new();
-        write!(&mut value, "é").unwrap();
+    fn truncates_at_utf8_boundary_and_preserves_prefix_across_writes() {
+        let mut value = StackString::<4>::new();
+        value.write_str("abéé").unwrap();
+        value.write_str("z").unwrap();
+        assert_eq!(value.as_str(), "abé");
 
-        assert_eq!(value.as_str(), "");
+        let mut value = StackString::<2>::new();
+        value.write_str("aé").unwrap();
+        value.write_str("z").unwrap();
+        assert_eq!(value.as_str(), "a");
     }
 
     #[test]

@@ -130,14 +130,14 @@ wuu::error!("Could not open {}", "config.wuu");
 ```
 
 The output looks like this (the marker and status are colored on an ANSI
-terminal; dot padding follows the terminal width):
+terminal; space padding follows the terminal width):
 
 ```text
 wuu VCS starting
-* Scanning 12 files .................. [ MESSAGE ]
-* Commit a1b2c3d created ............. [ SUCCESS ]
-! 2 files are unstaged ............... [ WARNING ]
-! Could not open config.wuu .......... [ FAILURE ]
+* Scanning 12 files                    [ MESSAGE ]
+* Commit a1b2c3d created               [ SUCCESS ]
+! 2 files are unstaged                 [ WARNING ]
+! Could not open config.wuu            [ FAILURE ]
 ```
 
 `info!`, `success!`, `warning!`, and `error!` use the statuses `[ MESSAGE ]`,
@@ -152,8 +152,7 @@ let line = wuu::format_stack!("branch: {} ({})", "main", "clean");
 wuu::println!("{}", line.as_str());
 ```
 
-The buffer truncates at its byte capacity. If truncation splits a UTF-8
-character, `as_str()` returns an empty string.
+The buffer truncates at its byte capacity without splitting UTF-8 characters.
 
 For more control, write to another formatter or choose whether to emit ANSI
 colors:
@@ -172,7 +171,7 @@ print_styled_message(MessageLevel::Warning, "No remote configured", ColorMode::P
 ## OpenRC-style status lines
 
 Use `ok()` and `ko()` to print successful and failed task lines. The marker and
-status are colored, and dots fill the available terminal width. The custom
+status are colored, and spaces fill the available terminal width. The custom
 variants replace the default `ok` or `ko` label:
 
 ```rust
@@ -185,20 +184,22 @@ wuu::ko_custom("Checking configuration", "invalid");
 This produces lines in the following style:
 
 ```text
-* Starting network ......................... [ ok ]
-! Loading configuration .................... [ ko ]
-* Starting database ..................... [ ready ]
-! Checking configuration ............... [ invalid ]
+* Starting network                           [ ok ]
+! Loading configuration                      [ ko ]
+* Starting database                       [ ready ]
+! Checking configuration                 [ invalid ]
 ```
 
 The `write_ok`, `write_ko`, `write_ok_custom`, and `write_ko_custom` variants
 write to any `core::fmt::Write` destination and accept an explicit width and
-color mode.
+color mode. Long descriptions or status labels are truncated with `~` to fit.
+If the full status label and frame do not fit, only the label is shown.
 
 ## Tables
 
 Tables borrow their headers and rows. `print_auto()` uses the configured
 terminal width; `print_width()` and `write_to_width()` accept a width directly:
+Cell widths use Unicode display columns; control characters are shown as spaces.
 
 ```rust
 use wuu::Table;
@@ -321,6 +322,7 @@ Fetching [============] 100%
 
 `write_to()` and `write_finish()` render to a custom formatter.
 `set_position()` clamps to the total; a total of zero is considered complete.
+Progress updates use an ANSI clear-line sequence to remove the previous display.
 
 ## Interactive prompts
 

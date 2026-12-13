@@ -64,7 +64,11 @@ pub fn write_message<W: Write>(output: &mut W, level: MessageLevel, message: &st
 /// If no terminal is configured, no output is produced.
 pub fn print_message(level: MessageLevel, message: &str) {
     if let Some(term) = crate::TERMINAL.lock().as_mut() {
-        let _ = write_message(term, level, message);
+        let _ = write_message(
+            &mut crate::framebuffer::TerminalWriter::new(term),
+            level,
+            message,
+        );
     }
 }
 
@@ -83,14 +87,19 @@ pub fn write_styled_message<W: Write>(
 /// Prints a labeled message using the selected color mode.
 pub fn print_styled_message(level: MessageLevel, message: &str, mode: ColorMode) {
     if let Some(term) = crate::TERMINAL.lock().as_mut() {
-        let _ = write_styled_message(term, level, message, mode);
+        let _ = write_styled_message(
+            &mut crate::framebuffer::TerminalWriter::new(term),
+            level,
+            message,
+            mode,
+        );
     }
 }
 
 /// Writes an OpenRC-style successful status line.
 ///
-/// `width` is the desired total line width in characters. Use single-column
-/// text for descriptions and statuses to align reliably in terminals.
+/// `width` is the maximum line width in terminal columns. Long text is
+/// truncated with `~`.
 pub fn write_ok<W: Write>(
     output: &mut W,
     description: &str,
@@ -102,8 +111,8 @@ pub fn write_ok<W: Write>(
 
 /// Writes an OpenRC-style failed status line.
 ///
-/// `width` is the desired total line width in characters. Use single-column
-/// text for descriptions and statuses to align reliably in terminals.
+/// `width` is the maximum line width in terminal columns. Long text is
+/// truncated with `~`.
 pub fn write_ko<W: Write>(
     output: &mut W,
     description: &str,
@@ -115,8 +124,8 @@ pub fn write_ko<W: Write>(
 
 /// Writes an OpenRC-style successful status line with custom status text.
 ///
-/// `width` is the desired total line width in characters. Use single-column
-/// text for descriptions and statuses to align reliably in terminals.
+/// `width` is the maximum line width in terminal columns. Long text is
+/// truncated with `~`.
 pub fn write_ok_custom<W: Write>(
     output: &mut W,
     description: &str,
@@ -129,8 +138,8 @@ pub fn write_ok_custom<W: Write>(
 
 /// Writes an OpenRC-style failed status line with custom status text.
 ///
-/// `width` is the desired total line width in characters. Use single-column
-/// text for descriptions and statuses to align reliably in terminals.
+/// `width` is the maximum line width in terminal columns. Long text is
+/// truncated with `~`.
 pub fn write_ko_custom<W: Write>(
     output: &mut W,
     description: &str,
@@ -145,7 +154,12 @@ pub fn write_ko_custom<W: Write>(
 pub fn ok(description: &str) {
     if let Some(term) = crate::TERMINAL.lock().as_mut() {
         let width = term.columns();
-        let _ = write_ok(term, description, width, ColorMode::Ansi);
+        let _ = write_ok(
+            &mut crate::framebuffer::TerminalWriter::new(term),
+            description,
+            width,
+            ColorMode::Ansi,
+        );
     }
 }
 
@@ -153,7 +167,12 @@ pub fn ok(description: &str) {
 pub fn ko(description: &str) {
     if let Some(term) = crate::TERMINAL.lock().as_mut() {
         let width = term.columns();
-        let _ = write_ko(term, description, width, ColorMode::Ansi);
+        let _ = write_ko(
+            &mut crate::framebuffer::TerminalWriter::new(term),
+            description,
+            width,
+            ColorMode::Ansi,
+        );
     }
 }
 
@@ -161,7 +180,13 @@ pub fn ko(description: &str) {
 pub fn ok_custom(description: &str, status: &str) {
     if let Some(term) = crate::TERMINAL.lock().as_mut() {
         let width = term.columns();
-        let _ = write_ok_custom(term, description, status, width, ColorMode::Ansi);
+        let _ = write_ok_custom(
+            &mut crate::framebuffer::TerminalWriter::new(term),
+            description,
+            status,
+            width,
+            ColorMode::Ansi,
+        );
     }
 }
 
@@ -169,7 +194,13 @@ pub fn ok_custom(description: &str, status: &str) {
 pub fn ko_custom(description: &str, status: &str) {
     if let Some(term) = crate::TERMINAL.lock().as_mut() {
         let width = term.columns();
-        let _ = write_ko_custom(term, description, status, width, ColorMode::Ansi);
+        let _ = write_ko_custom(
+            &mut crate::framebuffer::TerminalWriter::new(term),
+            description,
+            status,
+            width,
+            ColorMode::Ansi,
+        );
     }
 }
 pub fn write_status<W: Write>(
@@ -181,18 +212,15 @@ pub fn write_status<W: Write>(
     color: Color,
     mode: ColorMode,
 ) -> fmt::Result {
-    let marker_text = if marker == '*' { "*" } else { "!" };
-    write_colored(output, marker_text, color, mode)?;
-    write!(output, " {description} ")?;
-
-    let fixed_width = 8 + description.chars().count() + status.chars().count();
-    for _ in 0..width.saturating_sub(fixed_width) {
-        output.write_char('.')?;
-    }
-
-    output.write_str(" [ ")?;
-    write_colored(output, status, color, mode)?;
-    output.write_str(" ]\n")
+    write_status_args(
+        output,
+        marker,
+        format_args!("{description}"),
+        status,
+        width,
+        color,
+        mode,
+    )
 }
 
 /// Prints a formatted, ANSI-colored message without allocating.
@@ -201,19 +229,29 @@ pub fn write_status<W: Write>(
 #[doc(hidden)]
 pub fn print_formatted_message(level: MessageLevel, args: Arguments<'_>) {
     if let Some(term) = crate::TERMINAL.lock().as_mut() {
-        let _ = write_formatted_message(term, level, args);
+        let _ = write_formatted_message(
+            &mut crate::framebuffer::TerminalWriter::new(term),
+            level,
+            args,
+        );
     }
 }
 
 /// Prints a formatted message as an OpenRC-style status line.
 ///
 /// The message is formatted twice into the terminal: first to count its
-/// characters for dot alignment, then to render it without allocating.
+/// terminal columns for alignment, then to render it without allocating.
 #[doc(hidden)]
 pub fn print_formatted_status(level: MessageLevel, args: Arguments<'_>) {
     if let Some(term) = crate::TERMINAL.lock().as_mut() {
         let width = term.columns();
-        let _ = write_formatted_status(term, level, args, width, ColorMode::Ansi);
+        let _ = write_formatted_status(
+            &mut crate::framebuffer::TerminalWriter::new(term),
+            level,
+            args,
+            width,
+            ColorMode::Ansi,
+        );
     }
 }
 
@@ -224,32 +262,122 @@ pub fn write_formatted_status<W: Write>(
     width: usize,
     mode: ColorMode,
 ) -> fmt::Result {
-    let mut counter = CharacterCounter(0);
-    counter.write_fmt(args)?;
-
-    let marker = if level.marker() == '*' { "*" } else { "!" };
-    write_colored(output, marker, level.color(), mode)?;
-    output.write_char(' ')?;
-    output.write_fmt(args)?;
-    output.write_char(' ')?;
-
-    let fixed_width = 8 + counter.0 + level.status().chars().count();
-    for _ in 0..width.saturating_sub(fixed_width) {
-        output.write_char('.')?;
-    }
-
-    output.write_str(" [ ")?;
-    write_colored(output, level.status(), level.color(), mode)?;
-    output.write_str(" ]\n")
+    write_status_args(
+        output,
+        level.marker(),
+        args,
+        level.status(),
+        width,
+        level.color(),
+        mode,
+    )
 }
 
-struct CharacterCounter(usize);
+fn write_status_args<W: Write>(
+    output: &mut W,
+    marker: char,
+    args: Arguments<'_>,
+    status: &str,
+    width: usize,
+    color: Color,
+    mode: ColorMode,
+) -> fmt::Result {
+    let full_status_width = crate::text::width(status);
+    let compact = width < 8usize.saturating_add(full_status_width);
+    let status_budget = if compact { width } else { width - 8 };
+    let status_truncated = full_status_width > status_budget;
+    let status_prefix = crate::text::prefix(
+        status,
+        status_budget.saturating_sub(usize::from(status_truncated)),
+    );
+    let status_marker = status_truncated && status_budget > 0;
+    let status_width = crate::text::width(status_prefix) + usize::from(status_marker);
 
-impl Write for CharacterCounter {
+    if !compact {
+        let mut counter = WidthCounter(0);
+        counter.write_fmt(args)?;
+        let description_budget = width - 8 - status_width;
+        let description_truncated = counter.0 > description_budget;
+        let content_budget = description_budget.saturating_sub(usize::from(description_truncated));
+
+        let marker_text = if marker == '*' { "*" } else { "!" };
+        write_colored(output, marker_text, color, mode)?;
+        output.write_char(' ')?;
+        let mut description = LimitedText {
+            output,
+            remaining: content_budget,
+            written: 0,
+            stopped: false,
+        };
+        description.write_fmt(args)?;
+        let description_width = description.written;
+        if description_truncated && description_budget > 0 {
+            output.write_char('~')?;
+        }
+        let used = description_width + usize::from(description_truncated && description_budget > 0);
+        for _ in used..description_budget {
+            output.write_char(' ')?;
+        }
+        output.write_str("  [ ")?;
+    }
+
+    if mode == ColorMode::Ansi {
+        output.write_str(color.code())?;
+    }
+    crate::text::write_text(output, status_prefix)?;
+    if status_marker {
+        output.write_char('~')?;
+    }
+    if mode == ColorMode::Ansi {
+        output.write_str("\x1b[0m")?;
+    }
+    if !compact {
+        output.write_str(" ]")?;
+    }
+    output.write_char('\n')
+}
+
+struct LimitedText<'a, W> {
+    output: &'a mut W,
+    remaining: usize,
+    written: usize,
+    stopped: bool,
+}
+
+impl<W: Write> Write for LimitedText<'_, W> {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.0 += text.chars().count();
+        if !self.stopped {
+            let extra = leading_emoji_selector_width(text);
+            if extra > self.remaining {
+                self.stopped = true;
+                return Ok(());
+            }
+            let prefix = crate::text::prefix(text, self.remaining - extra);
+            crate::text::write_text(self.output, prefix)?;
+            let width = crate::text::width(prefix) + if prefix.is_empty() { 0 } else { extra };
+            self.remaining -= width;
+            self.written += width;
+            self.stopped = prefix.len() < text.len();
+        }
         Ok(())
     }
+}
+
+struct WidthCounter(usize);
+
+impl Write for WidthCounter {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.0 = self
+            .0
+            .saturating_add(crate::text::width(text))
+            .saturating_add(leading_emoji_selector_width(text));
+        Ok(())
+    }
+}
+
+fn leading_emoji_selector_width(text: &str) -> usize {
+    // A selector split from its preceding character can increase its width.
+    usize::from(text.starts_with('\u{fe0f}'))
 }
 
 pub fn write_formatted_message<W: Write>(
@@ -372,10 +500,10 @@ mod tests {
         assert_eq!(
             output,
             concat!(
-                "* Scanning 12 files .................. [ MESSAGE ]\n",
-                "* Commit a1b2c3d created ............. [ SUCCESS ]\n",
-                "! 2 files are unstaged ............... [ WARNING ]\n",
-                "! Could not open config.wuu .......... [ FAILURE ]\n",
+                "* Scanning 12 files                    [ MESSAGE ]\n",
+                "* Commit a1b2c3d created               [ SUCCESS ]\n",
+                "! 2 files are unstaged                 [ WARNING ]\n",
+                "! Could not open config.wuu            [ FAILURE ]\n",
             )
         );
     }
@@ -390,25 +518,27 @@ mod tests {
 
         assert_eq!(
             output,
-            "* Build .......... [ ok ]\n\
-! Network ........ [ ko ]\n\
-* Service ... [ started ]\n\
-! Config .... [ invalid ]\n"
+            "* Build            [ ok ]\n\
+! Network          [ ko ]\n\
+* Service     [ started ]\n\
+! Config      [ invalid ]\n"
         );
     }
 
     #[test]
-    fn status_line_does_not_underflow_for_long_descriptions() {
+    fn truncates_long_descriptions_and_custom_statuses() {
         let mut output = String::new();
-        write_ok(&mut output, "A very long description", 8, ColorMode::Plain).unwrap();
-        assert_eq!(output, "* A very long description  [ ok ]\n");
+        write_ok(&mut output, "A very long description", 20, ColorMode::Plain).unwrap();
+        write_ko_custom(&mut output, "desc", "unavailable", 12, ColorMode::Plain).unwrap();
+        write_ko_custom(&mut output, "desc", "unavailable", 4, ColorMode::Plain).unwrap();
+        assert_eq!(output, "* A very lo~  [ ok ]\nunavailable\nuna~\n");
     }
 
     #[test]
     fn custom_status_supports_empty_text_and_minimum_width() {
         let mut output = String::new();
         write_ok_custom(&mut output, "Ready", "", 0, ColorMode::Plain).unwrap();
-        assert_eq!(output, "* Ready  [  ]\n");
+        assert_eq!(output, "\n");
     }
 
     #[test]
@@ -419,8 +549,8 @@ mod tests {
 
         assert_eq!(
             output,
-            "\x1b[32m*\x1b[0m Service ....... [ \x1b[32mready\x1b[0m ]\n\
-\x1b[31m!\x1b[0m Network ..... [ \x1b[31moffline\x1b[0m ]\n"
+            "\x1b[32m*\x1b[0m Service         [ \x1b[32mready\x1b[0m ]\n\
+\x1b[31m!\x1b[0m Network       [ \x1b[31moffline\x1b[0m ]\n"
         );
     }
 
@@ -430,5 +560,129 @@ mod tests {
         write_ko_custom(&mut output, "Network", "offline", 30, ColorMode::Plain).unwrap();
 
         assert_eq!(output.lines().next().unwrap().chars().count(), 30);
+    }
+
+    #[test]
+    fn status_lines_align_wide_characters_by_display_width() {
+        use unicode_width::UnicodeWidthStr;
+
+        let mut output = String::new();
+        write_ok_custom(&mut output, "服務", "好", 25, ColorMode::Plain).unwrap();
+        write_formatted_status(
+            &mut output,
+            MessageLevel::Success,
+            format_args!("服務 {}", "好"),
+            25,
+            ColorMode::Plain,
+        )
+        .unwrap();
+        for line in output.lines() {
+            assert_eq!(line.width(), 25, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn formatted_statuses_fit_even_narrow_widths() {
+        use unicode_width::UnicodeWidthStr;
+
+        for width in 0..24 {
+            let mut output = String::new();
+            write_formatted_status(
+                &mut output,
+                MessageLevel::Error,
+                format_args!("界界 long\nmessage {}", 42),
+                width,
+                ColorMode::Plain,
+            )
+            .unwrap();
+            assert_eq!(output.lines().count(), 1);
+            assert!(
+                output.trim_end_matches('\n').width() <= width,
+                "{width}: {output:?}"
+            );
+        }
+
+        let mut output = String::new();
+        write_ok(&mut output, "Description", 8, ColorMode::Plain).unwrap();
+        assert_eq!(output, "ok\n");
+    }
+
+    #[test]
+    fn formatted_status_fits_when_emoji_sequence_spans_arguments() {
+        use unicode_width::UnicodeWidthStr;
+
+        let heart = "❤";
+        let variation = "\u{fe0f}";
+        let mut output = String::new();
+        write_formatted_status(
+            &mut output,
+            MessageLevel::Info,
+            format_args!("{heart}{variation}"),
+            20,
+            ColorMode::Plain,
+        )
+        .unwrap();
+        assert!(output.trim_end_matches('\n').width() <= 20, "{output:?}");
+    }
+
+    #[test]
+    fn terminal_status_lines_start_at_the_left_edge() {
+        use core::fmt::Write;
+        use os_terminal::{Terminal, font::BitmapFont};
+
+        let width_px = 320;
+        let height_px = 400;
+        let mut actual = vec![0u32; width_px * height_px];
+        let mut expected = vec![0u32; width_px * height_px];
+        let screen = |pixels: &mut [u32]| crate::ScreenData {
+            ptr: pixels.as_mut_ptr().cast(),
+            width: width_px as u64,
+            height: height_px as u64,
+            pitch: (width_px * 4) as u64,
+        };
+        let terminal = Terminal::new(screen(&mut actual), Box::new(BitmapFont));
+        let columns = terminal.columns();
+        *crate::TERMINAL.lock() = Some(terminal);
+
+        crate::println!("Before");
+        let headers = ["Name"];
+        let row = ["test"];
+        let rows: [&[&str]; 1] = [&row];
+        crate::Table::new(&headers, &rows).print();
+        let mut progress = crate::ProgressBar::new(1);
+        progress.set_width(10);
+        progress.print();
+        progress.set_width(2);
+        progress.finish();
+        super::ok("Build");
+        super::ko("Network");
+        super::ok_custom("Service", "ready");
+        super::ko_custom("Config", "invalid");
+        super::print_formatted_status(MessageLevel::Info, format_args!("Next"));
+        let _terminal = crate::TERMINAL.lock().take();
+
+        let mut reference = Terminal::new(screen(&mut expected), Box::new(BitmapFont));
+        reference
+            .write_str("Before\r\n+------+\r\n| Name |\r\n+------+\r\n| test |\r\n+------+\r\n")
+            .unwrap();
+        reference
+            .write_str("\r\x1b[2K[          ]   0%\r\x1b[2K[  ]   0%\r\n")
+            .unwrap();
+        for (marker, description, status, color) in [
+            ("*", "Build", "ok", 32),
+            ("!", "Network", "ko", 31),
+            ("*", "Service", "ready", 32),
+            ("!", "Config", "invalid", 31),
+            ("*", "Next", "MESSAGE", 36),
+        ] {
+            let padding = columns.saturating_sub(8 + description.len() + status.len());
+            write!(
+                reference,
+                "\x1b[{color}m{marker}\x1b[0m {description} {:padding$} [ \x1b[{color}m{status}\x1b[0m ]\r\n",
+                ""
+            )
+            .unwrap();
+        }
+        assert_eq!(actual, expected);
     }
 }

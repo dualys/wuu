@@ -23,7 +23,7 @@ pub enum Color {
 }
 
 impl Color {
-    const fn code(self) -> &'static str {
+    pub(crate) const fn code(self) -> &'static str {
         match self {
             Self::Green => "\x1b[32m",
             Self::Red => "\x1b[31m",

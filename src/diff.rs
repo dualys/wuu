@@ -39,7 +39,7 @@ impl<'a> Diff<'a> {
     /// Prints the diff to the configured terminal, if one is available.
     pub fn print(&self, mode: ColorMode) {
         if let Some(term) = crate::TERMINAL.lock().as_mut() {
-            let _ = self.write_to(term, mode);
+            let _ = self.write_to(&mut crate::framebuffer::TerminalWriter::new(term), mode);
         }
     }
 }

@@ -15,6 +15,7 @@ pub mod message;
 pub mod prompt;
 pub mod serve;
 pub mod table;
+mod text;
 
 pub use console::{Arg, Command, Console, MAX_CONSOLE_ARGS, ParseError};
 pub use diff::Diff;

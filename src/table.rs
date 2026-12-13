@@ -122,17 +122,16 @@ impl<'a> Table<'a> {
 
     /// Writes an ASCII bordered table to any [`fmt::Write`] destination.
     ///
-    /// Column widths are measured in Unicode scalar values. For correctly
-    /// aligned output, use single-line cells and characters with a display
-    /// width of one terminal column.
+    /// Column widths are measured in terminal display columns. Control
+    /// characters in cells are rendered as spaces.
     pub fn write_to<W: Write>(&self, output: &mut W) -> fmt::Result {
         self.write_with_width(output, None)
     }
 
     /// Writes a table, shrinking and truncating cells to fit the requested width.
     ///
-    /// Widths count Unicode scalar values, not terminal display columns.
-    /// Every column retains at least one character of width, so tables with
+    /// Widths count terminal display columns. Every column retains at least
+    /// one column of width, so tables with
     /// more columns than can fit at that minimum may exceed `max_width`.
     pub fn write_to_width<W: Write>(&self, output: &mut W, max_width: usize) -> fmt::Result {
         self.write_with_width(output, Some(max_width))
@@ -170,14 +169,17 @@ impl<'a> Table<'a> {
     /// Prints the table to the configured terminal, if one is available.
     pub fn print(&self) {
         if let Some(term) = crate::TERMINAL.lock().as_mut() {
-            let _ = self.write_to(term);
+            let _ = self.write_to(&mut crate::framebuffer::TerminalWriter::new(term));
         }
     }
 
     /// Prints the table constrained to the supplied width.
     pub fn print_width(&self, max_width: usize) {
         if let Some(term) = crate::TERMINAL.lock().as_mut() {
-            let _ = self.write_to_width(term, max_width);
+            let _ = self.write_to_width(
+                &mut crate::framebuffer::TerminalWriter::new(term),
+                max_width,
+            );
         }
     }
 
@@ -185,15 +187,15 @@ impl<'a> Table<'a> {
     pub fn print_auto(&self) {
         if let Some(term) = crate::TERMINAL.lock().as_mut() {
             let width = term.columns();
-            let _ = self.write_to_width(term, width);
+            let _ = self.write_to_width(&mut crate::framebuffer::TerminalWriter::new(term), width);
         }
     }
 
     fn natural_column_width(&self, column: usize) -> usize {
-        let mut width = self.headers[column].chars().count();
+        let mut width = crate::text::width(self.headers[column]);
         for row in self.rows {
             if let Some(cell) = row.get(column) {
-                width = width.max(cell.chars().count());
+                width = width.max(crate::text::width(cell));
             }
         }
         width
@@ -298,14 +300,11 @@ impl<'a> Table<'a> {
         if padded {
             output.write_char(' ')?;
         }
-        let chars = cell.chars();
-        let cell_width = chars.clone().count();
+        let cell_width = crate::text::width(cell);
         let truncated = cell_width > width;
 
         if !truncated {
-            for ch in chars {
-                output.write_char(if ch == '\n' || ch == '\r' { ' ' } else { ch })?;
-            }
+            crate::text::write_text(output, cell)?;
             for _ in cell_width..width {
                 output.write_char(' ')?;
             }
@@ -319,15 +318,19 @@ impl<'a> Table<'a> {
                 2 => output.write_str("~/")?,
                 _ => {}
             }
-            for ch in cell.chars().skip(cell_width - (width - marker_width)) {
-                output.write_char(if ch == '\n' || ch == '\r' { ' ' } else { ch })?;
+            let suffix = crate::text::suffix(cell, width - marker_width);
+            for _ in crate::text::width(suffix)..width - marker_width {
+                output.write_char(' ')?;
             }
+            crate::text::write_text(output, suffix)?;
         } else {
             let content_width = width.saturating_sub(1);
-            for ch in cell.chars().take(content_width) {
-                output.write_char(if ch == '\n' || ch == '\r' { ' ' } else { ch })?;
-            }
+            let prefix = crate::text::prefix(cell, content_width);
+            crate::text::write_text(output, prefix)?;
             output.write_char('~')?;
+            for _ in crate::text::width(prefix)..content_width {
+                output.write_char(' ')?;
+            }
         }
         Ok(())
     }
@@ -421,6 +424,31 @@ mod tests {
              | ~/ant.rs |\n\
              +----------+\n"
         );
+    }
+
+    #[test]
+    fn aligns_and_truncates_cells_by_display_columns() {
+        use unicode_width::UnicodeWidthStr;
+
+        let headers = ["名", "PATH"];
+        let row = ["é界", "src/文件.rs"];
+        let rows: [&[&str]; 1] = [&row];
+        let table = Table::new(&headers, &rows);
+        let mut output = String::new();
+        table.write_to(&mut output).unwrap();
+        assert!(output.lines().all(|line| line.width() == 21), "{output}");
+
+        output.clear();
+        table.write_to_width(&mut output, 15).unwrap();
+        assert!(output.lines().all(|line| line.width() == 15), "{output}");
+        assert!(output.contains("~/"));
+
+        let headers = ["界界"];
+        let mut output = String::new();
+        Table::new(&headers, &[])
+            .write_to_width(&mut output, 6)
+            .unwrap();
+        assert!(output.lines().all(|line| line.width() == 6), "{output}");
     }
 
     #[test]

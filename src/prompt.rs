@@ -356,7 +356,7 @@ impl<'a> Prompt<'a> {
     /// Prints or refreshes the prompt on the configured terminal.
     pub fn print(&self) {
         if let Some(term) = crate::TERMINAL.lock().as_mut() {
-            let _ = self.write_to(term);
+            let _ = self.write_to(&mut crate::framebuffer::TerminalWriter::new(term));
         }
     }
 

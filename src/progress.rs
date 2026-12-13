@@ -58,9 +58,10 @@ impl<'a> ProgressBar<'a> {
     /// Writes the current progress on the active terminal line.
     ///
     /// Use this when refreshing the progress bar; it begins with a carriage
-    /// return so each update replaces the previous display.
+    /// return and ANSI clear-line sequence so each update replaces the
+    /// previous display, even if its width shrinks.
     pub fn write_to<W: Write>(&self, output: &mut W) -> fmt::Result {
-        output.write_char('\r')?;
+        output.write_str("\r\x1b[2K")?;
         self.write_contents(output)
     }
 
@@ -73,14 +74,14 @@ impl<'a> ProgressBar<'a> {
     /// Prints the current progress to the configured terminal, if available.
     pub fn print(&self) {
         if let Some(term) = crate::TERMINAL.lock().as_mut() {
-            let _ = self.write_to(term);
+            let _ = self.write_to(&mut crate::framebuffer::TerminalWriter::new(term));
         }
     }
 
     /// Prints the current progress and ends the terminal line.
     pub fn finish(&self) {
         if let Some(term) = crate::TERMINAL.lock().as_mut() {
-            let _ = self.write_finish(term);
+            let _ = self.write_finish(&mut crate::framebuffer::TerminalWriter::new(term));
         }
     }
 
@@ -124,7 +125,7 @@ mod tests {
 
         bar.write_to(&mut output).unwrap();
 
-        assert_eq!(output, "\rFetching [======  ]  75%");
+        assert_eq!(output, "\r\x1b[2KFetching [======  ]  75%");
     }
 
     #[test]
@@ -139,7 +140,7 @@ mod tests {
         bar.write_finish(&mut output).unwrap();
 
         assert_eq!(bar.position(), (2, 2));
-        assert_eq!(output, "\r[====] 100%\n");
+        assert_eq!(output, "\r\x1b[2K[====] 100%\n");
     }
 
     #[test]
@@ -150,6 +151,6 @@ mod tests {
 
         bar.write_to(&mut output).unwrap();
 
-        assert_eq!(output, "\r[===] 100%");
+        assert_eq!(output, "\r\x1b[2K[===] 100%");
     }
 }

@@ -1,3 +1,5 @@
+use core::fmt::{self, Write};
+
 use os_terminal::{DrawTarget, Rgb, Terminal};
 use spin::Mutex;
 
@@ -51,6 +53,49 @@ impl DrawTarget for ScreenData {
 /// Set this to `Some(terminal)` before using [`print!`] or [`println!`].
 pub static TERMINAL: Mutex<Option<Terminal<ScreenData>>> = Mutex::new(None);
 
+/// Adapts line feeds to the configured terminal's carriage-return behavior.
+#[doc(hidden)]
+pub struct TerminalWriter<'a, W: Write> {
+    output: &'a mut W,
+    previous_cr: bool,
+}
+
+impl<'a, W: Write> TerminalWriter<'a, W> {
+    #[doc(hidden)]
+    pub fn new(output: &'a mut W) -> Self {
+        Self {
+            output,
+            previous_cr: false,
+        }
+    }
+}
+
+impl<W: Write> Write for TerminalWriter<'_, W> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        for segment in text.split_inclusive('\n') {
+            if let Some(line) = segment.strip_suffix('\n') {
+                self.output.write_str(line)?;
+                let has_cr = if line.is_empty() {
+                    self.previous_cr
+                } else {
+                    line.ends_with('\r')
+                };
+                if !has_cr {
+                    self.output.write_char('\r')?;
+                }
+                self.output.write_char('\n')?;
+                self.previous_cr = false;
+            } else {
+                self.output.write_str(segment)?;
+                if !segment.is_empty() {
+                    self.previous_cr = segment.ends_with('\r');
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Writes formatted text to the configured terminal, if one is available.
 ///
 /// Formatting errors are ignored. If no terminal is configured, this macro
@@ -59,7 +104,8 @@ pub static TERMINAL: Mutex<Option<Terminal<ScreenData>>> = Mutex::new(None);
 macro_rules! print {
     ($($arg:tt)*) => {{
         if let Some(term) = $crate::TERMINAL.lock().as_mut() {
-            let _ = core::fmt::write(term, format_args!($($arg)*));
+            let mut output = $crate::framebuffer::TerminalWriter::new(term);
+            let _ = core::fmt::write(&mut output, format_args!($($arg)*));
         }
     }};
 }
@@ -72,4 +118,20 @@ macro_rules! print {
 macro_rules! println {
     () => { $crate::print!("\n") };
     ($($arg:tt)*) => { $crate::print!("{}\n", format_args!($($arg)*)) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TerminalWriter;
+    use core::fmt::Write;
+
+    #[test]
+    fn terminal_writer_normalizes_line_feeds_across_writes() {
+        let mut output = String::new();
+        let mut writer = TerminalWriter::new(&mut output);
+        writer.write_str("one\nTwo\r").unwrap();
+        writer.write_str("").unwrap();
+        writer.write_str("\nthree\n").unwrap();
+        assert_eq!(output, "one\r\nTwo\r\nthree\r\n");
+    }
 }
