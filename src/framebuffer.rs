@@ -2,6 +2,9 @@ use core::fmt::{self, Write};
 
 use os_terminal::{DrawTarget, Rgb, Terminal};
 use spin::Mutex;
+
+// SAFETY: L'accès concurrent au framebuffer est synchronisé par l'appelant.
+unsafe impl Sync for ScreenData {}
 /// A pixel-space rectangle with top-left origin `(x, y)`.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
@@ -340,6 +343,8 @@ pub enum FramebufferError {
     BufferTooSmall,
 }
 
+// SAFETY: ScreenData ne détient qu'un pointeur brut vers le framebuffer géré exclusivement par l'hôte.
+// SAFETY: L'accès concurrent au framebuffer est synchronisé par l'appelant.
 impl ScreenData {
     /// Creates a framebuffer from an exclusively borrowed static pixel buffer.
     ///

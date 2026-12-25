@@ -19,6 +19,7 @@
 //! memory. The optional `linux-keyboard` feature provides a Linux raw-mode
 //! input adapter and uses `std`.
 
+#![allow(clippy::cargo)]
 #![cfg_attr(not(any(test, feature = "linux-keyboard")), no_std)]
 
 /// Character-cell drawing traits and border glyphs.
@@ -112,6 +113,7 @@ impl Wuu {
     /// For each visible panel:
     /// - if its [`TileMenu`] is open, renders the local tile sub-grid inside its clipped viewport;
     /// - otherwise, clears its area and calls `draw_panel` with a clipped [`Viewport`] and focus state.
+    #[allow(clippy::too_many_arguments)]
     pub fn render_grid<F>(
         &self,
         screen: &mut ScreenData,
@@ -128,7 +130,7 @@ impl Wuu {
         // Fond noir pur sur tout l'écran (couvre aussi les gaps entre panels)
         screen.full_viewport().fill_rect(area, theme.background);
 
-        for panel_id in 0..4 {
+        for (panel_id, _) in menus.iter().enumerate().take(4) {
             let Some(rect) = grid.panel_rect(panel_id, area, gap) else {
                 continue;
             };

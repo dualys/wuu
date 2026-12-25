@@ -24,8 +24,6 @@ os-terminal = { version = "0.7.4", default-features = false, features = [
 ] }
 noun = { version = "0.1.0", default-features = false }
 unicode-width = { version = "0.2.2", default-features = false }
-font8x8 = { version = "0.3.1", default-features = false, features = ["unicode"] }
-
 [[example]]
 name = "prompts"
 required-features = ["linux-keyboard"]

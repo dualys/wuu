@@ -74,16 +74,16 @@ impl PromptKey {
             "\t" => Some(Self::Tab),
             input if input.len() == 1 => Self::from_ascii(input.as_bytes()[0]),
             input if input.starts_with('\x1b') => {
-                let mut decoder = crate::keyboard::AsciiKeyDecoder::new();
+                let mut parsed_key = crate::keyboard::AsciiKeyDecoder::new();
                 let mut decoded_key = None;
                 for byte in input.bytes() {
-                    if let Some(key) = decoder.push(byte)
+                    if let Some(key) = parsed_key.push(byte)
                         && decoded_key.replace(key).is_some()
                     {
                         return None;
                     }
                 }
-                decoded_key.or_else(|| decoder.flush_escape())
+                decoded_key.or_else(|| parsed_key.flush_escape())
             }
             input => {
                 let mut chars = input.chars();

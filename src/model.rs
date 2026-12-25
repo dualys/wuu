@@ -186,7 +186,7 @@ impl Grid {
         let mut max_r = 0;
         let mut found = false;
 
-        for idx in 0..4 {
+        for (idx, _) in self.owners.iter().enumerate() {
             if self.owners[idx] == panel_id {
                 let c = idx % 2;
                 let r = idx / 2;
