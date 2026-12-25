@@ -99,6 +99,7 @@ impl TileMenu {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     pub fn render_with_font<F>(
         &self,
         vp: &mut Viewport<'_>,
@@ -444,7 +445,7 @@ impl TileMenu {
         }
     }
 
-    fn pop_filter_char(&mut self) {
+    const fn pop_filter_char(&mut self) {
         while self.filter_len > 0 {
             self.filter_len -= 1;
             // Stop once we removed the leading UTF-8 byte.

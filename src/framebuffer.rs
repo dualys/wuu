@@ -375,7 +375,7 @@ impl ScreenData {
 
     /// Creates a clipped [`Viewport`] over `area`.
     #[must_use]
-    pub fn viewport(&mut self, area: Rect) -> Viewport<'_> {
+    pub const fn viewport(&mut self, area: Rect) -> Viewport<'_> {
         let bounds = self.rect().intersect(area);
         Viewport {
             screen: self,
@@ -385,7 +385,7 @@ impl ScreenData {
 
     /// Creates a [`Viewport`] covering the entire framebuffer.
     #[must_use]
-    pub fn full_viewport(&mut self) -> Viewport<'_> {
+    pub const fn full_viewport(&mut self) -> Viewport<'_> {
         let bounds = self.rect();
         Viewport {
             screen: self,
