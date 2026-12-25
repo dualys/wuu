@@ -23,7 +23,8 @@ impl<const N: usize> StackString<N> {
 
     /// Returns the buffered bytes as a string.
     ///
-    /// # Panics if contains valid utf-8
+    /// # Panics
+    /// if contains valid UTF-8
     #[must_use]
     pub fn as_str(&self) -> &str {
         core::str::from_utf8(&self.buf[..self.len]).expect("StackString contains valid UTF-8")
