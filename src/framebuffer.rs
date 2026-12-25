@@ -2,6 +2,177 @@ use core::fmt::{self, Write};
 
 use os_terminal::{DrawTarget, Rgb, Terminal};
 use spin::Mutex;
+/// A pixel-space rectangle with top-left origin `(x, y)`.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Rect {
+    /// Left edge in pixels.
+    pub x: usize,
+    /// Top edge in pixels.
+    pub y: usize,
+    /// Width in pixels.
+    pub width: usize,
+    /// Height in pixels.
+    pub height: usize,
+}
+
+impl Rect {
+    /// Creates a new rectangle.
+    #[must_use]
+    pub const fn new(x: usize, y: usize, width: usize, height: usize) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    /// Returns whether the rectangle has zero area.
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.width == 0 || self.height == 0
+    }
+
+    /// Returns the exclusive right edge, saturating on overflow.
+    #[must_use]
+    pub const fn right(self) -> usize {
+        self.x.saturating_add(self.width)
+    }
+
+    /// Returns the exclusive bottom edge, saturating on overflow.
+    #[must_use]
+    pub const fn bottom(self) -> usize {
+        self.y.saturating_add(self.height)
+    }
+
+    /// Returns whether `(x, y)` lies strictly inside this rectangle.
+    #[must_use]
+    pub const fn contains(self, x: usize, y: usize) -> bool {
+        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
+    }
+
+    /// Returns the overlapping region between two rectangles, or an empty rect.
+    #[must_use]
+    pub const fn intersect(self, other: Self) -> Self {
+        let left = if self.x > other.x { self.x } else { other.x };
+        let top = if self.y > other.y { self.y } else { other.y };
+        let r1 = self.right();
+        let r2 = other.right();
+        let right = if r1 < r2 { r1 } else { r2 };
+        let b1 = self.bottom();
+        let b2 = other.bottom();
+        let bottom = if b1 < b2 { b1 } else { b2 };
+
+        if right <= left || bottom <= top {
+            Self::new(0, 0, 0, 0)
+        } else {
+            Self::new(left, top, right - left, bottom - top)
+        }
+    }
+}
+
+/// A clipped, locally-addressed view into a [`ScreenData`] framebuffer.
+///
+/// All drawing coordinates are relative to `(0, 0)` of this viewport and
+/// silently clipped to its bounds so a panel can never overwrite its neighbors.
+pub struct Viewport<'a> {
+    screen: &'a mut ScreenData,
+    bounds: Rect,
+}
+
+impl<'a> Viewport<'a> {
+    /// Returns the clipped `(width, height)` of this viewport in pixels.
+    #[must_use]
+    pub const fn size(&self) -> (usize, usize) {
+        (self.bounds.width, self.bounds.height)
+    }
+
+    /// Returns the absolute screen bounds of this viewport.
+    #[must_use]
+    pub const fn bounds(&self) -> Rect {
+        self.bounds
+    }
+
+    /// Creates a nested viewport from coordinates relative to `self`.
+    #[must_use]
+    pub fn sub_viewport(&mut self, local: Rect) -> Viewport<'_> {
+        let abs = Rect::new(
+            self.bounds.x.saturating_add(local.x),
+            self.bounds.y.saturating_add(local.y),
+            local.width,
+            local.height,
+        );
+        Viewport {
+            bounds: self.bounds.intersect(abs),
+            screen: self.screen,
+        }
+    }
+
+    /// Draws a single pixel in local coordinates, ignoring out-of-bounds points.
+    #[inline]
+    pub fn put_pixel(&mut self, x: usize, y: usize, color: Rgb) {
+        if x >= self.bounds.width || y >= self.bounds.height {
+            return;
+        }
+        let abs_x = self.bounds.x + x;
+        let abs_y = self.bounds.y + y;
+        self.screen.write_pixel_unchecked(abs_x, abs_y, color);
+    }
+
+    /// Fills a local rectangle with a solid color, clipped to the viewport.
+    pub fn fill_rect(&mut self, rect: Rect, color: Rgb) {
+        let local_clip = Rect::new(0, 0, self.bounds.width, self.bounds.height).intersect(rect);
+        if local_clip.is_empty() {
+            return;
+        }
+        let raw = encode_rgb(color);
+        let start_x = self.bounds.x + local_clip.x;
+        let start_y = self.bounds.y + local_clip.y;
+
+        for row in 0..local_clip.height {
+            let row_offset = (start_y + row) * self.screen.pitch + start_x * 4;
+            // SAFETY: `self.bounds` is clamped to `ScreenData` dimensions at
+            // construction, and `local_clip` is intersected with `self.bounds`.
+            unsafe {
+                let mut ptr = self.screen.ptr.add(row_offset).cast::<u32>();
+                for _ in 0..local_clip.width {
+                    ptr.write_volatile(raw);
+                    ptr = ptr.add(1);
+                }
+            }
+        }
+    }
+
+    /// Draws a horizontal line of `len` pixels starting at `(x, y)`.
+    pub fn draw_hline(&mut self, x: usize, y: usize, len: usize, color: Rgb) {
+        self.fill_rect(Rect::new(x, y, len, 1), color);
+    }
+
+    /// Draws a vertical line of `len` pixels starting at `(x, y)`.
+    pub fn draw_vline(&mut self, x: usize, y: usize, len: usize, color: Rgb) {
+        self.fill_rect(Rect::new(x, y, 1, len), color);
+    }
+
+    /// Draws a 1-pixel border around a local rectangle.
+    pub fn draw_border(&mut self, rect: Rect, color: Rgb) {
+        if rect.is_empty() {
+            return;
+        }
+        self.draw_hline(rect.x, rect.y, rect.width, color);
+        if rect.height > 1 {
+            self.draw_hline(rect.x, rect.bottom() - 1, rect.width, color);
+        }
+        self.draw_vline(rect.x, rect.y, rect.height, color);
+        if rect.width > 1 {
+            self.draw_vline(rect.right() - 1, rect.y, rect.height, color);
+        }
+    }
+}
+
+#[inline]
+const fn encode_rgb(color: Rgb) -> u32 {
+    ((color.0 as u32) << 16) | ((color.1 as u32) << 8) | (color.2 as u32)
+}
 
 /// A validated, exclusively owned 32-bit framebuffer.
 ///
@@ -53,7 +224,43 @@ impl ScreenData {
             .ok_or(FramebufferError::LayoutOverflow)?;
         Self::validate(pixels.as_mut_ptr().cast(), len, width, height, pitch)
     }
+    /// Returns the full screen rectangle.
+    #[must_use]
+    pub const fn rect(&self) -> Rect {
+        Rect::new(0, 0, self.width, self.height)
+    }
 
+    /// Creates a clipped [`Viewport`] over `area`.
+    #[must_use]
+    pub fn viewport(&mut self, area: Rect) -> Viewport<'_> {
+        let bounds = self.rect().intersect(area);
+        Viewport {
+            screen: self,
+            bounds,
+        }
+    }
+
+    /// Creates a [`Viewport`] covering the entire framebuffer.
+    #[must_use]
+    pub fn full_viewport(&mut self) -> Viewport<'_> {
+        let bounds = self.rect();
+        Viewport {
+            screen: self,
+            bounds,
+        }
+    }
+
+    #[inline]
+    fn write_pixel_unchecked(&mut self, x: usize, y: usize, color: Rgb) {
+        let offset = (y * self.pitch) + (x * 4);
+        // SAFETY: Caller guarantees `x < self.width` and `y < self.height`.
+        unsafe {
+            self.ptr
+                .add(offset)
+                .cast::<u32>()
+                .write_volatile(encode_rgb(color));
+        }
+    }
     /// Creates a framebuffer from an OS-provided memory region.
     ///
     /// `len` and `pitch` are measured in bytes. Layout and address alignment
@@ -223,10 +430,9 @@ macro_rules! println {
 
 #[cfg(test)]
 mod tests {
-    use super::{FramebufferError, ScreenData, TerminalWriter};
+    use super::{FramebufferError, Rect, ScreenData, TerminalWriter};
     use core::fmt::Write;
     use os_terminal::DrawTarget;
-
     #[test]
     fn terminal_writer_normalizes_line_feeds_across_writes() {
         let mut output = String::new();
@@ -235,6 +441,25 @@ mod tests {
         writer.write_str("").unwrap();
         writer.write_str("\nthree\n").unwrap();
         assert_eq!(output, "one\r\nTwo\r\nthree\r\n");
+    }
+    #[test]
+    fn viewport_clips_drawing_to_panel_bounds() {
+        let mut pixels = [0u32; 16]; // 4x4
+        {
+            let mut screen = unsafe {
+                ScreenData::from_raw_parts(pixels.as_mut_ptr().cast(), 64, 4, 4, 16).unwrap()
+            };
+            let mut panel = screen.viewport(Rect::new(1, 1, 2, 2));
+            // Tente de déborder volontairement : doit rester confiné à (1..3, 1..3)
+            panel.fill_rect(Rect::new(0, 0, 10, 10), (0x11, 0x22, 0x33));
+        }
+        let expected_color = 0x0011_2233;
+        assert_eq!(pixels[0], 0);
+        assert_eq!(pixels[5], expected_color); // (1, 1)
+        assert_eq!(pixels[6], expected_color); // (2, 1)
+        assert_eq!(pixels[9], expected_color); // (1, 2)
+        assert_eq!(pixels[10], expected_color); // (2, 2)
+        assert_eq!(pixels[15], 0);
     }
 
     #[test]

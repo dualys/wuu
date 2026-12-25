@@ -55,6 +55,8 @@ pub mod serve;
 /// Borrowed tables and border styles.
 pub mod table;
 mod text;
+/// Per-panel local tile menu and renderer.
+pub mod tile_menu;
 /// Borrowed tree nodes and tree rendering.
 pub mod tree;
 
@@ -65,7 +67,7 @@ pub use drawing::{
     POINT_CHAR, RIGHT_SPLITTER, TOP_LEFT_CORNER, TOP_RIGHT_CORNER, VERTICAL_LINE,
 };
 pub use framebuffer::TERMINAL;
-pub use framebuffer::{FramebufferError, ScreenData};
+pub use framebuffer::{FramebufferError, Rect, ScreenData, Viewport};
 pub use keyboard::{ASCII_KEY_TABLE, AsciiKeyDecoder};
 pub use log::{LogLevel, Logger};
 pub use message::{
@@ -73,7 +75,7 @@ pub use message::{
     write_ko_custom, write_message, write_ok, write_ok_custom, write_styled_message,
     write_themed_message,
 };
-pub use model::{Context, DropDownTerm, Panel, Status};
+pub use model::{Context, Direction, DropDownTerm, Grid, Panel, Status};
 pub use noun::Noun;
 pub use progress::ProgressBar;
 pub use prompt::{Prompt, PromptError, PromptKey, PromptResult, PromptState, TEXT_CAPACITY};
@@ -81,8 +83,8 @@ pub use spinner::{EmptySpinnerFrames, Spinner};
 pub use stack_string::StackString;
 pub use style::{Color, ColorMode, Theme};
 pub use table::{Table, TableStyle};
+pub use tile_menu::{TILE_FILTER_CAPACITY, Tile, TileAction, TileMenu, TileTheme};
 pub use tree::{Tree, TreeNode, TreeStyle};
-
 /// High-level interface for clearing a display and rendering dashboards.
 pub struct Wuu {
     context: Context,
