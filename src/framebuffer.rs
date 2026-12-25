@@ -86,6 +86,62 @@ impl<'a> Viewport<'a> {
     pub const fn size(&self) -> (usize, usize) {
         (self.bounds.width, self.bounds.height)
     }
+    /// Copies the portion of a full-screen `0x00RRGGBB` buffer matching this viewport's bounds.
+    pub fn blit_screen_slice(&mut self, full_bg: &[u32], bg_w: usize, bg_h: usize) {
+        let dst_w = self.bounds.width;
+        let dst_h = self.bounds.height;
+        if dst_w == 0 || dst_h == 0 || bg_w == 0 || bg_h == 0 {
+            return;
+        }
+        if full_bg.len() < bg_w.saturating_mul(bg_h) {
+            return;
+        }
+
+        let max_y = dst_h.min(bg_h.saturating_sub(self.bounds.y));
+        let max_x = dst_w.min(bg_w.saturating_sub(self.bounds.x));
+
+        for dy in 0..max_y {
+            let src_row = (self.bounds.y + dy) * bg_w + self.bounds.x;
+            let dst_offset = (self.bounds.y + dy) * self.screen.pitch + self.bounds.x * 4;
+
+            // SAFETY: `self.bounds` is clamped to `ScreenData` dimensions at construction,
+            // and `max_x` / `max_y` clamp reads inside `full_bg`.
+            unsafe {
+                let mut ptr = self.screen.ptr.add(dst_offset).cast::<u32>();
+                for dx in 0..max_x {
+                    ptr.write_volatile(full_bg[src_row + dx]);
+                    ptr = ptr.add(1);
+                }
+            }
+        }
+    }
+    /// Blits a raw `0x00RRGGBB` image slice scaled to fill the entire viewport.
+    pub fn blit_scaled(&mut self, src: &[u32], src_w: usize, src_h: usize) {
+        let dst_w = self.bounds.width;
+        let dst_h = self.bounds.height;
+        if dst_w == 0 || dst_h == 0 || src_w == 0 || src_h == 0 {
+            return;
+        }
+        if src.len() < src_w.saturating_mul(src_h) {
+            return;
+        }
+
+        for dy in 0..dst_h {
+            let sy = dy.saturating_mul(src_h) / dst_h;
+            let src_row = sy * src_w;
+            let dst_offset = (self.bounds.y + dy) * self.screen.pitch + self.bounds.x * 4;
+
+            // SAFETY: `self.bounds` is clamped to `ScreenData` dimensions at construction.
+            unsafe {
+                let mut ptr = self.screen.ptr.add(dst_offset).cast::<u32>();
+                for dx in 0..dst_w {
+                    let sx = dx.saturating_mul(src_w) / dst_w;
+                    ptr.write_volatile(src[src_row + sx]);
+                    ptr = ptr.add(1);
+                }
+            }
+        }
+    }
     /// Draws an 8x8 monochrome glyph scaled by an integer factor (`>= 1`).
     pub fn draw_glyph_8x8_scaled(
         &mut self,
