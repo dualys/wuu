@@ -86,6 +86,38 @@ impl<'a> Viewport<'a> {
     pub const fn size(&self) -> (usize, usize) {
         (self.bounds.width, self.bounds.height)
     }
+    /// Draws an 8x8 monochrome glyph at local `(x, y)` using LSB-left bit order.
+    pub fn draw_glyph_8x8(&mut self, x: usize, y: usize, rows: [u8; 8], fg: Rgb) {
+        for (row_idx, bits) in rows.iter().copied().enumerate() {
+            if bits == 0 {
+                continue;
+            }
+            let py = y.saturating_add(row_idx);
+            if py >= self.bounds.height {
+                break;
+            }
+            for col_idx in 0..8 {
+                if (bits >> col_idx) & 1 != 0 {
+                    self.put_pixel(x.saturating_add(col_idx), py, fg);
+                }
+            }
+        }
+    }
+
+    /// Draws a single line of 8x8 text at local `(x, y)`, clipped to the viewport.
+    pub fn draw_text_8x8<F>(&mut self, x: usize, y: usize, text: &str, fg: Rgb, mut glyph: F)
+    where
+        F: FnMut(char) -> [u8; 8],
+    {
+        let mut cursor_x = x;
+        for ch in text.chars() {
+            if cursor_x >= self.bounds.width {
+                break;
+            }
+            self.draw_glyph_8x8(cursor_x, y, glyph(ch), fg);
+            cursor_x = cursor_x.saturating_add(8);
+        }
+    }
 
     /// Returns the absolute screen bounds of this viewport.
     #[must_use]
@@ -478,6 +510,25 @@ mod tests {
         assert_eq!(pixels, [0x010203, 0, 0, 0, 0x040506]);
     }
 
+    #[test]
+    fn viewport_draws_and_clips_8x8_text() {
+        let mut pixels = [0u32; 10 * 10];
+        {
+            let mut screen = unsafe {
+                ScreenData::from_raw_parts(pixels.as_mut_ptr().cast(), 400, 10, 10, 40).unwrap()
+            };
+            let mut vp = screen.viewport(Rect::new(1, 1, 8, 8));
+            // Glyphe plein sur la première ligne uniquement
+            vp.draw_text_8x8(0, 0, "AB", (0xFF, 0x00, 0x00), |_| {
+                [0xFF, 0, 0, 0, 0, 0, 0, 0]
+            });
+        }
+        // Ligne y=1, x=1..9 doit être rouge ; x=0 et x=9 restent à 0 (clipping)
+        assert_eq!(pixels[10], 0);
+        assert_eq!(pixels[11], 0x00FF_0000);
+        assert_eq!(pixels[18], 0x00FF_0000);
+        assert_eq!(pixels[19], 0);
+    }
     #[test]
     fn framebuffer_rejects_invalid_layouts() {
         let mut pixels = [0u32; 8];

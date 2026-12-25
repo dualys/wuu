@@ -1,8 +1,7 @@
-use os_terminal::Rgb;
-
 use crate::framebuffer::{Rect, Viewport};
 use crate::model::Direction;
 use crate::prompt::PromptKey;
+use os_terminal::Rgb;
 
 /// Maximum UTF-8 byte length of the live tile filter.
 pub const TILE_FILTER_CAPACITY: usize = 32;
@@ -53,8 +52,9 @@ pub struct TileTheme {
     pub border: Rgb,
     pub border_selected: Rgb,
     pub filter_bar_bg: Rgb,
+    pub text: Rgb,
+    pub text_muted: Rgb,
 }
-
 impl Default for TileTheme {
     fn default() -> Self {
         Self {
@@ -64,6 +64,8 @@ impl Default for TileTheme {
             border: (60, 60, 60),
             border_selected: (230, 230, 230),
             filter_bar_bg: (12, 12, 12),
+            text: (235, 235, 235),
+            text_muted: (140, 140, 140),
         }
     }
 }
@@ -96,7 +98,105 @@ impl TileMenu {
             filter_len: 0,
         }
     }
+    /// Renders the tile sub-grid with 8x8 bitmap text for labels, hotkeys, and filter bar.
+    pub fn render_with_font<F>(
+        &self,
+        vp: &mut Viewport<'_>,
+        tiles: &[Tile<'_>],
+        theme: &TileTheme,
+        mut glyph: F,
+    ) where
+        F: FnMut(char) -> [u8; 8],
+    {
+        let (w, h) = vp.size();
+        if w == 0 || h == 0 {
+            return;
+        }
 
+        vp.fill_rect(Rect::new(0, 0, w, h), theme.background);
+
+        let filter_h = if h >= 32 { 16 } else { 0 };
+        let grid_h = h.saturating_sub(filter_h);
+        let gap = 6usize;
+
+        if filter_h > 0 {
+            let bar = Rect::new(0, grid_h, w, filter_h);
+            vp.fill_rect(bar, theme.filter_bar_bg);
+            vp.draw_hline(0, grid_h, w, theme.border);
+
+            let text_y = grid_h + 4;
+            vp.draw_text_8x8(6, text_y, "> ", theme.text_muted, &mut glyph);
+            let query = self.filter();
+            if !query.is_empty() {
+                vp.draw_text_8x8(22, text_y, query, theme.text, &mut glyph);
+            }
+        }
+
+        let query = self.filter();
+        let count = self.matching_count(tiles);
+        if count == 0 || grid_h <= gap * 2 || w <= gap * 2 {
+            return;
+        }
+
+        let cols = self.cols;
+        let rows = count.div_ceil(cols);
+        let usable_w = w.saturating_sub(gap * (cols + 1));
+        let usable_h = grid_h.saturating_sub(gap * (rows + 1));
+        let tile_w = usable_w / cols;
+        let tile_h = usable_h / rows;
+
+        if tile_w == 0 || tile_h == 0 {
+            return;
+        }
+
+        for (visible_idx, tile) in tiles
+            .iter()
+            .filter(|t| matches_filter(t, query))
+            .enumerate()
+        {
+            let col = visible_idx % cols;
+            let row = visible_idx / cols;
+            let x = gap + col * (tile_w + gap);
+            let y = gap + row * (tile_h + gap);
+            let rect = Rect::new(x, y, tile_w, tile_h);
+            let is_selected = visible_idx == self.selected;
+
+            vp.fill_rect(
+                rect,
+                if is_selected {
+                    theme.tile_selected_bg
+                } else {
+                    theme.tile_bg
+                },
+            );
+            if tile_h >= 4 {
+                vp.fill_rect(Rect::new(x, y, tile_w, 3), tile.accent);
+            }
+            vp.draw_border(
+                rect,
+                if is_selected {
+                    theme.border_selected
+                } else {
+                    theme.border
+                },
+            );
+
+            // Sous-viewport clippé à l'intérieur de la tuile pour que le texte ne déborde jamais
+            if tile_w > 8 && tile_h > 14 {
+                let mut inner = vp.sub_viewport(Rect::new(x + 4, y + 6, tile_w - 8, tile_h - 10));
+                inner.draw_text_8x8(0, 0, tile.label, theme.text, &mut glyph);
+
+                if let Some(key) = tile.hotkey {
+                    let (iw, ih) = inner.size();
+                    if iw >= 8 && ih >= 18 {
+                        let mut buf = [0u8; 4];
+                        let s = key.encode_utf8(&mut buf);
+                        inner.draw_text_8x8(iw - 8, ih - 8, s, tile.accent, &mut glyph);
+                    }
+                }
+            }
+        }
+    }
     /// Returns whether the menu is currently covering its panel.
     #[must_use]
     pub const fn is_open(&self) -> bool {

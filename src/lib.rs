@@ -107,6 +107,52 @@ impl Wuu {
     pub const fn new(context: Context) -> Self {
         Self { context }
     }
+    /// Renders a 2x2 [`Grid`] of panels directly into a pixel [`ScreenData`] framebuffer.
+    ///
+    /// For each visible panel:
+    /// - if its [`TileMenu`] is open, renders the local tile sub-grid inside its clipped viewport;
+    /// - otherwise, clears its area and calls `draw_panel` with a clipped [`Viewport`] and focus state.
+    pub fn render_grid<F>(
+        &self,
+        screen: &mut ScreenData,
+        grid: &Grid,
+        menus: &[TileMenu; 4],
+        tiles: &[Tile<'_>],
+        theme: &TileTheme,
+        gap: usize,
+        mut draw_panel: F,
+    ) where
+        F: FnMut(usize, &mut framebuffer::Viewport<'_>, bool),
+    {
+        let area = screen.rect();
+        // Fond noir pur sur tout l'écran (couvre aussi les gaps entre panels)
+        screen.full_viewport().fill_rect(area, theme.background);
+
+        for panel_id in 0..4 {
+            let Some(rect) = grid.panel_rect(panel_id, area, gap) else {
+                continue;
+            };
+            let is_focused = grid.focused() == panel_id;
+            let mut vp = screen.viewport(rect);
+
+            if menus[panel_id].is_open() {
+                menus[panel_id].render(&mut vp, tiles, theme);
+            } else {
+                let (w, h) = vp.size();
+                vp.fill_rect(Rect::new(0, 0, w, h), theme.background);
+                draw_panel(panel_id, &mut vp, is_focused);
+            }
+
+            // Bordure de cadre du panel (contraste net sur le panel actif)
+            let (w, h) = vp.size();
+            let border_color = if is_focused {
+                theme.border_selected
+            } else {
+                theme.border
+            };
+            vp.draw_border(Rect::new(0, 0, w, h), border_color);
+        }
+    }
 
     /// Changes the display environment used by this interface.
     pub const fn set_context(&mut self, context: Context) {
@@ -169,8 +215,54 @@ impl Wuu {
 
 #[cfg(test)]
 mod tests {
+    use crate::{Grid, Tile, TileMenu, TileTheme};
+
     use super::{Context, DashboardError, ScreenData, TERMINAL, Wuu};
     use os_terminal::{Terminal, font::BitmapFont};
+
+    #[test]
+    fn render_grid_draws_four_panels_and_active_tile_menu() {
+        let mut pixels = vec![0u32; 100 * 100];
+        let mut screen = unsafe {
+            ScreenData::from_raw_parts(pixels.as_mut_ptr().cast(), pixels.len() * 4, 100, 100, 400)
+                .unwrap()
+        };
+
+        let ui = Wuu::new(Context::Console {
+            width_px: 100,
+            height_px: 100,
+        });
+        let grid = Grid::new();
+        let mut menus = [TileMenu::new(2); 4];
+        menus[0].open();
+
+        let tiles = [
+            Tile::new("term", "Terminal", Some('t'), (80, 160, 255)),
+            Tile::new("edit", "Editor", Some('e'), (120, 220, 120)),
+        ];
+        let theme = TileTheme::default();
+        let mut drawn_panels = [false; 4];
+
+        ui.render_grid(
+            &mut screen,
+            &grid,
+            &menus,
+            &tiles,
+            &theme,
+            2,
+            |id, _vp, _focused| {
+                drawn_panels[id] = true;
+            },
+        );
+
+        // Le panel 0 affiche son TileMenu (pas le callback contenu), les 3 autres affichent leur contenu
+        assert_eq!(drawn_panels, [false, true, true, true]);
+        // Le coin (0, 0) doit porter la bordure du panel actif
+        let expected_border = ((theme.border_selected.0 as u32) << 16)
+            | ((theme.border_selected.1 as u32) << 8)
+            | (theme.border_selected.2 as u32);
+        assert_eq!(pixels[0], expected_border);
+    }
 
     #[test]
     fn auto_dashboard_uses_current_terminal_dimensions_and_clears_previous_content() {
