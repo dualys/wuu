@@ -75,7 +75,7 @@ impl Logger {
     }
 
     /// Sets the minimum level, or disables output with `None`.
-    pub fn set_minimum(&mut self, minimum: Option<LogLevel>) {
+    pub const fn set_minimum(&mut self, minimum: Option<LogLevel>) {
         self.minimum = minimum;
     }
 
