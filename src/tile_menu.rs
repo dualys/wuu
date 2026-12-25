@@ -109,41 +109,52 @@ impl TileMenu {
     ) where
         F: FnMut(char) -> [u8; 8],
     {
-        let s = if scale == 0 { 1 } else { scale };
-        let char_px = 8 * s;
-        let (w, h) = vp.size();
-        if w == 0 || h == 0 {
+        let scaling = if scale == 0 { 1 } else { scale };
+        let char_px = 8 * scaling;
+        let (width, height) = vp.size();
+        if width == 0 || height == 0 {
             return;
         }
 
-        vp.fill_rect(Rect::new(0, 0, w, h), theme.background);
+        vp.fill_rect(Rect::new(0, 0, width, height), theme.background);
 
-        let filter_h = if h >= char_px * 4 { char_px + 8 } else { 0 };
-        let grid_h = h.saturating_sub(filter_h);
-        let gap = 6 * s;
+        let filter_h = if height >= char_px * 4 {
+            char_px + 8
+        } else {
+            0
+        };
+        let grid_h = height.saturating_sub(filter_h);
+        let gap = 6 * scaling;
 
         if filter_h > 0 {
-            let bar = Rect::new(0, grid_h, w, filter_h);
+            let bar = Rect::new(0, grid_h, width, filter_h);
             vp.fill_rect(bar, theme.filter_bar_bg);
-            vp.draw_hline(0, grid_h, w, theme.border);
+            vp.draw_hline(0, grid_h, width, theme.border);
 
             let text_y = grid_h + 4;
-            vp.draw_text_8x8_scaled(6, text_y, "> ", s, theme.text_muted, &mut glyph);
+            vp.draw_text_8x8_scaled(6, text_y, "> ", scaling, theme.text_muted, &mut glyph);
             let query = self.filter();
             if !query.is_empty() {
-                vp.draw_text_8x8_scaled(6 + char_px * 2, text_y, query, s, theme.text, &mut glyph);
+                vp.draw_text_8x8_scaled(
+                    6 + char_px * 2,
+                    text_y,
+                    query,
+                    scaling,
+                    theme.text,
+                    &mut glyph,
+                );
             }
         }
 
         let query = self.filter();
         let count = self.matching_count(tiles);
-        if count == 0 || grid_h <= gap * 2 || w <= gap * 2 {
+        if count == 0 || grid_h <= gap * 2 || width <= gap * 2 {
             return;
         }
 
         let cols = self.cols;
         let rows = count.div_ceil(cols);
-        let usable_w = w.saturating_sub(gap * (cols + 1));
+        let usable_w = width.saturating_sub(gap * (cols + 1));
         let usable_h = grid_h.saturating_sub(gap * (rows + 1));
         let tile_w = usable_w / cols;
         let tile_h = usable_h / rows;
@@ -159,9 +170,9 @@ impl TileMenu {
         {
             let col = visible_idx % cols;
             let row = visible_idx / cols;
-            let x = gap + col * (tile_w + gap);
-            let y = gap + row * (tile_h + gap);
-            let rect = Rect::new(x, y, tile_w, tile_h);
+            let gap_x = gap + col * (tile_w + gap);
+            let gap_y = gap + row * (tile_h + gap);
+            let rect = Rect::new(gap_x, gap_y, tile_w, tile_h);
             let is_selected = visible_idx == self.selected;
 
             vp.fill_rect(
@@ -172,8 +183,8 @@ impl TileMenu {
                     theme.tile_bg
                 },
             );
-            if tile_h >= 3 * s {
-                vp.fill_rect(Rect::new(x, y, tile_w, 3 * s), tile.accent);
+            if tile_h >= 3 * scaling {
+                vp.fill_rect(Rect::new(gap_x, gap_y, tile_w, 3 * scaling), tile.accent);
             }
             vp.draw_border(
                 rect,
@@ -184,15 +195,15 @@ impl TileMenu {
                 },
             );
 
-            let pad = 4 * s;
+            let pad = 4 * scaling;
             if tile_w > pad * 2 && tile_h > pad * 2 + char_px {
                 let mut inner = vp.sub_viewport(Rect::new(
-                    x + pad,
-                    y + pad + 2 * s,
+                    gap_x + pad,
+                    gap_y + pad + 2 * scaling,
                     tile_w - pad * 2,
-                    tile_h - pad * 2 - 2 * s,
+                    tile_h - pad * 2 - 2 * scaling,
                 ));
-                inner.draw_text_8x8_scaled(0, 0, tile.label, s, theme.text, &mut glyph);
+                inner.draw_text_8x8_scaled(0, 0, tile.label, scaling, theme.text, &mut glyph);
 
                 if let Some(key) = tile.hotkey {
                     let (iw, ih) = inner.size();
@@ -203,7 +214,7 @@ impl TileMenu {
                             iw - char_px,
                             ih - char_px,
                             txt,
-                            s,
+                            scaling,
                             tile.accent,
                             &mut glyph,
                         );
