@@ -82,8 +82,7 @@ pub struct Viewport<'a> {
     screen: &'a mut ScreenData,
     bounds: Rect,
 }
-
-impl<'a> Viewport<'a> {
+impl Viewport<'_> {
     /// Returns the clipped `(width, height)` of this viewport in pixels.
     #[must_use]
     pub const fn size(&self) -> (usize, usize) {
@@ -236,7 +235,7 @@ impl<'a> Viewport<'a> {
 
     /// Creates a nested viewport from coordinates relative to `self`.
     #[must_use]
-    pub fn sub_viewport(&mut self, local: Rect) -> Viewport<'_> {
+    pub const fn sub_viewport(&mut self, local: Rect) -> Viewport<'_> {
         let abs = Rect::new(
             self.bounds.x.saturating_add(local.x),
             self.bounds.y.saturating_add(local.y),
