@@ -5,6 +5,7 @@ use spin::Mutex;
 
 // SAFETY: L'accès concurrent au framebuffer est synchronisé par l'appelant.
 unsafe impl Sync for ScreenData {}
+
 /// A pixel-space rectangle with top-left origin `(x, y)`.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
@@ -82,12 +83,14 @@ pub struct Viewport<'a> {
     screen: &'a mut ScreenData,
     bounds: Rect,
 }
+
 impl Viewport<'_> {
     /// Returns the clipped `(width, height)` of this viewport in pixels.
     #[must_use]
     pub const fn size(&self) -> (usize, usize) {
         (self.bounds.width, self.bounds.height)
     }
+
     /// Copies the portion of a full-screen `0x00RRGGBB` buffer matching this viewport's bounds.
     pub fn blit_screen_slice(&mut self, full_bg: &[u32], bg_w: usize, bg_h: usize) {
         let dst_w = self.bounds.width;
@@ -104,12 +107,12 @@ impl Viewport<'_> {
 
         for dy in 0..max_y {
             let src_row = (self.bounds.y + dy) * bg_w + self.bounds.x;
-            let dst_offset = (self.bounds.y + dy) * self.screen.pitch + self.bounds.x * 4;
+            let dst_offset = (self.bounds.y + dy) * self.screen.stride + self.bounds.x;
 
             // SAFETY: `self.bounds` is clamped to `ScreenData` dimensions at construction,
             // and `max_x` / `max_y` clamp reads inside `full_bg`.
             unsafe {
-                let mut ptr = self.screen.ptr.add(dst_offset).cast::<u32>();
+                let mut ptr = self.screen.ptr.add(dst_offset);
                 for dx in 0..max_x {
                     ptr.write_volatile(full_bg[src_row + dx]);
                     ptr = ptr.add(1);
@@ -117,6 +120,7 @@ impl Viewport<'_> {
             }
         }
     }
+
     /// Blits a raw `0x00RRGGBB` image slice scaled to fill the entire viewport.
     pub fn blit_scaled(&mut self, src: &[u32], src_w: usize, src_h: usize) {
         let dst_w = self.bounds.width;
@@ -131,11 +135,11 @@ impl Viewport<'_> {
         for dy in 0..dst_h {
             let sy = dy.saturating_mul(src_h) / dst_h;
             let src_row = sy * src_w;
-            let dst_offset = (self.bounds.y + dy) * self.screen.pitch + self.bounds.x * 4;
+            let dst_offset = (self.bounds.y + dy) * self.screen.stride + self.bounds.x;
 
             // SAFETY: `self.bounds` is clamped to `ScreenData` dimensions at construction.
             unsafe {
-                let mut ptr = self.screen.ptr.add(dst_offset).cast::<u32>();
+                let mut ptr = self.screen.ptr.add(dst_offset);
                 for dx in 0..dst_w {
                     let sx = dx.saturating_mul(src_w) / dst_w;
                     ptr.write_volatile(src[src_row + sx]);
@@ -144,6 +148,7 @@ impl Viewport<'_> {
             }
         }
     }
+
     /// Draws an 8x8 monochrome glyph scaled by an integer factor (`>= 1`).
     pub fn draw_glyph_8x8_scaled(
         &mut self,
@@ -194,6 +199,7 @@ impl Viewport<'_> {
             cursor_x = cursor_x.saturating_add(step);
         }
     }
+
     /// Draws an 8x8 monochrome glyph at local `(x, y)` using LSB-left bit order.
     pub fn draw_glyph_8x8(&mut self, x: usize, y: usize, rows: [u8; 8], fg: Rgb) {
         for (row_idx, bits) in rows.iter().copied().enumerate() {
@@ -270,11 +276,11 @@ impl Viewport<'_> {
         let start_y = self.bounds.y + local_clip.y;
 
         for row in 0..local_clip.height {
-            let row_offset = (start_y + row) * self.screen.pitch + start_x * 4;
+            let row_offset = (start_y + row) * self.screen.stride + start_x;
             // SAFETY: `self.bounds` is clamped to `ScreenData` dimensions at
             // construction, and `local_clip` is intersected with `self.bounds`.
             unsafe {
-                let mut ptr = self.screen.ptr.add(row_offset).cast::<u32>();
+                let mut ptr = self.screen.ptr.add(row_offset);
                 for _ in 0..local_clip.width {
                     ptr.write_volatile(raw);
                     ptr = ptr.add(1);
@@ -319,10 +325,10 @@ const fn encode_rgb(color: Rgb) -> u32 {
 /// Use [`ScreenData::from_pixels`] for a static Rust buffer or
 /// [`ScreenData::from_raw_parts`] for an OS-provided framebuffer.
 pub struct ScreenData {
-    ptr: *mut u8,
+    ptr: *mut u32,
     width: usize,
     height: usize,
-    pitch: usize,
+    stride: usize,
 }
 
 /// Invalid framebuffer layout or buffer address.
@@ -342,8 +348,6 @@ pub enum FramebufferError {
     BufferTooSmall,
 }
 
-// SAFETY: ScreenData ne détient qu'un pointeur brut vers le framebuffer géré exclusivement par l'hôte.
-// SAFETY: L'accès concurrent au framebuffer est synchronisé par l'appelant.
 impl ScreenData {
     /// Creates a framebuffer from an exclusively borrowed static pixel buffer.
     ///
@@ -366,6 +370,7 @@ impl ScreenData {
             .ok_or(FramebufferError::LayoutOverflow)?;
         Self::validate(pixels.as_mut_ptr().cast(), len, width, height, pitch)
     }
+
     /// Returns the full screen rectangle.
     #[must_use]
     pub const fn rect(&self) -> Rect {
@@ -394,15 +399,13 @@ impl ScreenData {
 
     #[inline]
     fn write_pixel_unchecked(&mut self, x: usize, y: usize, color: Rgb) {
-        let offset = (y * self.pitch) + (x * 4);
+        let offset = (y * self.stride) + x;
         // SAFETY: Caller guarantees `x < self.width` and `y < self.height`.
         unsafe {
-            self.ptr
-                .add(offset)
-                .cast::<u32>()
-                .write_volatile(encode_rgb(color));
+            self.ptr.add(offset).write_volatile(encode_rgb(color));
         }
     }
+
     /// Creates a framebuffer from an OS-provided memory region.
     ///
     /// `len` and `pitch` are measured in bytes. Layout and address alignment
@@ -454,16 +457,18 @@ impl ScreenData {
         let required = (height - 1)
             .checked_mul(pitch)
             .and_then(|offset| offset.checked_add(row_bytes))
-            .filter(|&size| size <= isize::MAX as usize)
+            .filter(|&size| isize::try_from(size).is_ok())
             .ok_or(FramebufferError::LayoutOverflow)?;
         if len < required {
             return Err(FramebufferError::BufferTooSmall);
         }
+        #[allow(clippy::cast_ptr_alignment)]
+        let pixel_ptr = ptr.cast::<u32>();
         Ok(Self {
-            ptr,
+            ptr: pixel_ptr,
             width,
             height,
-            pitch,
+            stride: pitch / 4,
         })
     }
 }
@@ -483,18 +488,17 @@ impl DrawTarget for ScreenData {
             x < self.width && y < self.height,
             "framebuffer pixel out of bounds"
         );
-        let offset = (y * self.pitch) + (x * 4);
+        let offset = (y * self.stride) + x;
         // SAFETY: Construction validates alignment and the layout, and
         // bounds above ensure the pixel is inside the exclusively owned buffer.
         unsafe {
-            let pixel_ptr = self.ptr.wrapping_add(offset).cast::<u32>();
+            let pixel_ptr = self.ptr.wrapping_add(offset);
             let raw_color =
                 (u32::from(color.0) << 16) | (u32::from(color.1) << 8) | u32::from(color.2);
             pixel_ptr.write_volatile(raw_color);
         }
     }
 }
-
 /// Shared terminal instance used by the output macros.
 ///
 /// Set this to `Some(terminal)` before using [`print!`] or [`println!`].
@@ -512,7 +516,7 @@ pub struct TerminalWriter<'a, W: Write> {
 
 impl<'a, W: Write> TerminalWriter<'a, W> {
     #[doc(hidden)]
-    pub fn new(output: &'a mut W) -> Self {
+    pub const fn new(output: &'a mut W) -> Self {
         Self {
             output,
             previous_cr: false,

@@ -51,7 +51,7 @@ impl<'a> Spinner<'a> {
     /// # Errors
     ///
     /// Returns [`EmptySpinnerFrames`] if `frames` is empty.
-    pub fn with_frames(mut self, frames: &'a [&'a str]) -> Result<Self, EmptySpinnerFrames> {
+    pub const fn with_frames(mut self, frames: &'a [&'a str]) -> Result<Self, EmptySpinnerFrames> {
         if frames.is_empty() {
             return Err(EmptySpinnerFrames);
         }
@@ -69,7 +69,7 @@ impl<'a> Spinner<'a> {
     }
 
     /// Advances to the next frame, wrapping at the end.
-    pub fn tick(&mut self) {
+    pub const fn tick(&mut self) {
         self.frame = (self.frame + 1) % self.frames.len();
     }
 

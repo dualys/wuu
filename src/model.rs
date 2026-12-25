@@ -96,7 +96,7 @@ impl Grid {
         };
 
         let next = self.owners[cell_index(target_cell.0, target_cell.1)];
-        if next != self.focused {
+        if next == self.focused {
             self.focused = next;
             true
         } else {

@@ -274,14 +274,10 @@ impl TileMenu {
                 self.close();
                 TileAction::Closed
             }
-            PromptKey::Enter => {
-                if let Some(tile) = self.selected_tile(tiles) {
-                    self.close();
-                    TileAction::Selected(tile)
-                } else {
-                    TileAction::None
-                }
-            }
+            PromptKey::Enter => self.selected_tile(tiles).map_or(TileAction::None, |tile| {
+                self.close();
+                TileAction::Selected(tile)
+            }),
             PromptKey::Left | PromptKey::Control('h') => {
                 self.move_selection(Direction::Left, tiles);
                 TileAction::None
@@ -304,12 +300,13 @@ impl TileMenu {
                 TileAction::None
             }
             PromptKey::Alt(ch) => {
-                if let Some(tile) = tiles.iter().find(|t| t.hotkey == Some(ch)) {
-                    self.close();
-                    TileAction::Selected(tile)
-                } else {
-                    TileAction::None
-                }
+                tiles
+                    .iter()
+                    .find(|t| t.hotkey == Some(ch))
+                    .map_or(TileAction::None, |tile| {
+                        self.close();
+                        TileAction::Selected(tile)
+                    })
             }
             PromptKey::Character(ch) => {
                 self.push_filter_char(ch);

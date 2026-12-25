@@ -2,7 +2,7 @@ use core::fmt::{self, Write};
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-pub(crate) fn width(text: &str) -> usize {
+pub fn width(text: &str) -> usize {
     let mut parts = text.split(char::is_control);
     let mut total = parts.next().map_or(0, UnicodeWidthStr::width);
     for part in parts {
@@ -11,7 +11,7 @@ pub(crate) fn width(text: &str) -> usize {
     total
 }
 
-pub(crate) fn prefix(text: &str, max_width: usize) -> &str {
+pub fn prefix(text: &str, max_width: usize) -> &str {
     if width(text) <= max_width {
         return text;
     }
@@ -26,7 +26,7 @@ pub(crate) fn prefix(text: &str, max_width: usize) -> &str {
     &text[..end]
 }
 
-pub(crate) fn suffix(text: &str, max_width: usize) -> &str {
+pub fn suffix(text: &str, max_width: usize) -> &str {
     let mut start = text.len();
     for (index, _) in text.char_indices().rev() {
         if width(&text[index..]) > max_width {
@@ -38,7 +38,7 @@ pub(crate) fn suffix(text: &str, max_width: usize) -> &str {
     suffix.trim_start_matches(|ch: char| !ch.is_control() && ch.width() == Some(0))
 }
 
-pub(crate) fn write_text<W: Write>(output: &mut W, text: &str) -> fmt::Result {
+pub fn write_text<W: Write>(output: &mut W, text: &str) -> fmt::Result {
     let mut start = 0;
     for (index, ch) in text.char_indices() {
         if ch.is_control() {
