@@ -86,6 +86,56 @@ impl<'a> Viewport<'a> {
     pub const fn size(&self) -> (usize, usize) {
         (self.bounds.width, self.bounds.height)
     }
+    /// Draws an 8x8 monochrome glyph scaled by an integer factor (`>= 1`).
+    pub fn draw_glyph_8x8_scaled(
+        &mut self,
+        x: usize,
+        y: usize,
+        rows: [u8; 8],
+        scale: usize,
+        fg: Rgb,
+    ) {
+        let s = if scale == 0 { 1 } else { scale };
+        for (row_idx, bits) in rows.iter().copied().enumerate() {
+            if bits == 0 {
+                continue;
+            }
+            let py = y.saturating_add(row_idx.saturating_mul(s));
+            if py >= self.bounds.height {
+                break;
+            }
+            for col_idx in 0..8usize {
+                if (bits >> col_idx) & 1 != 0 {
+                    let px = x.saturating_add(col_idx.saturating_mul(s));
+                    self.fill_rect(Rect::new(px, py, s, s), fg);
+                }
+            }
+        }
+    }
+
+    /// Draws a single line of 8x8 text scaled by `scale` (`>= 1`), clipped to the viewport.
+    pub fn draw_text_8x8_scaled<F>(
+        &mut self,
+        x: usize,
+        y: usize,
+        text: &str,
+        scale: usize,
+        fg: Rgb,
+        mut glyph: F,
+    ) where
+        F: FnMut(char) -> [u8; 8],
+    {
+        let s = if scale == 0 { 1 } else { scale };
+        let step = 8usize.saturating_mul(s);
+        let mut cursor_x = x;
+        for ch in text.chars() {
+            if cursor_x >= self.bounds.width {
+                break;
+            }
+            self.draw_glyph_8x8_scaled(cursor_x, y, glyph(ch), s, fg);
+            cursor_x = cursor_x.saturating_add(step);
+        }
+    }
     /// Draws an 8x8 monochrome glyph at local `(x, y)` using LSB-left bit order.
     pub fn draw_glyph_8x8(&mut self, x: usize, y: usize, rows: [u8; 8], fg: Rgb) {
         for (row_idx, bits) in rows.iter().copied().enumerate() {
